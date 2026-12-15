@@ -3,9 +3,10 @@
 .env.*
 !.env.example
 
-# Data and run outputs (large, regenerated from the pinned dataset revision)
-data/
-outputs/
+# Data and run outputs (large, regenerated from the pinned dataset revision).
+# Anchored to the repo root: an unanchored data/ also hid src/settlefail/data/.
+/data/
+/outputs/
 
 # Dev-mode reports are quick checks; the committed results are full mode (D-004)
 reports/dev/
@@ -19,8 +20,8 @@ __pycache__/
 .mypy_cache/
 .ipynb_checkpoints/
 *.egg-info/
-build/
-dist/
+/build/
+/dist/
 
 # Binary artefacts
 *.parquet
