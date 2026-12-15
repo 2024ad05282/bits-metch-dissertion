@@ -56,8 +56,12 @@ def load_raw_trades(cfg: Config) -> tuple[pd.DataFrame, dict[str, list[str]]]:
         frames.append(df)
     table = pd.concat(frames, ignore_index=True)
     table = table.sort_values(["trade_date", "trade_id"], kind="stable").reset_index(drop=True)
-    log.info("Loaded %d monthly files: %d rows, %.0f MB in memory", len(frames), len(table),
-             table.memory_usage(deep=True).sum() / 1e6)
+    log.info(
+        "Loaded %d monthly files: %d rows, %.0f MB in memory",
+        len(frames),
+        len(table),
+        table.memory_usage(deep=True).sum() / 1e6,
+    )
     return table, {k: sorted(v) for k, v in unexpected.items()}
 
 
@@ -79,8 +83,13 @@ def split_path(cfg: Config, split: str, mode: str | None = None) -> Path:
     return base / f"{split}.parquet"
 
 
-def load_split(cfg: Config, split: str, columns: list[str] | None = None,
-               labels: bool = True, mode: str | None = None) -> pd.DataFrame:
+def load_split(
+    cfg: Config,
+    split: str,
+    columns: list[str] | None = None,
+    labels: bool = True,
+    mode: str | None = None,
+) -> pd.DataFrame:
     """Load one processed split. ``labels=False`` drops the label columns (used whenever test
     rows are scored or described before the one-time final evaluation)."""
     path = split_path(cfg, split, mode)
@@ -94,8 +103,12 @@ def load_split(cfg: Config, split: str, columns: list[str] | None = None,
     return df
 
 
-def load_splits(cfg: Config, splits: tuple[str, ...] | list[str], columns: list[str] | None = None,
-                labels: bool = True) -> pd.DataFrame:
+def load_splits(
+    cfg: Config,
+    splits: tuple[str, ...] | list[str],
+    columns: list[str] | None = None,
+    labels: bool = True,
+) -> pd.DataFrame:
     """Concatenate several splits with a ``split`` column (categorical)."""
     parts = []
     for s in splits:

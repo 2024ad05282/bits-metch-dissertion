@@ -19,8 +19,12 @@ GAP = "gap"
 
 def split_months(cfg: Config) -> dict[str, tuple[int, int]]:
     s = cfg["split"]
-    return {"train": tuple(s["train_months"]), "val_tune": tuple(s["val_tune_months"]),
-            "val_cal": tuple(s["val_cal_months"]), "test": tuple(s["test_months"])}
+    return {
+        "train": tuple(s["train_months"]),
+        "val_tune": tuple(s["val_tune_months"]),
+        "val_cal": tuple(s["val_cal_months"]),
+        "test": tuple(s["test_months"]),
+    }
 
 
 def gap_days(cfg: Config, bdays: np.ndarray, first_month: pd.Period) -> np.ndarray:
@@ -31,8 +35,13 @@ def gap_days(cfg: Config, bdays: np.ndarray, first_month: pd.Period) -> np.ndarr
     return np.concatenate([last_business_days(bdays, first_month, m, k) for m in ends])
 
 
-def assign_splits(month_idx: np.ndarray, trade_days: np.ndarray, cfg: Config, bdays: np.ndarray,
-                  first_month: pd.Period) -> pd.Categorical:
+def assign_splits(
+    month_idx: np.ndarray,
+    trade_days: np.ndarray,
+    cfg: Config,
+    bdays: np.ndarray,
+    first_month: pd.Period,
+) -> pd.Categorical:
     """Split label per row: train / val_tune / val_cal / test, or ``gap`` for dropped rows."""
     labels = np.full(month_idx.shape, GAP, dtype=object)
     for name, (lo, hi) in split_months(cfg).items():
@@ -63,10 +72,14 @@ def split_summary(df: pd.DataFrame, split_col: str, reason_classes: list[str]) -
             row[f"share_{r}"] = float(reasons.get(r, 0.0))
         rows.append(row)
     order = {s: i for i, s in enumerate([*SPLITS, GAP])}
-    return pd.DataFrame(rows).sort_values("split", key=lambda s: s.map(order)).reset_index(drop=True)
+    return (
+        pd.DataFrame(rows).sort_values("split", key=lambda s: s.map(order)).reset_index(drop=True)
+    )
 
 
-def check_split_integrity(splits: dict[str, pd.DataFrame], cfg: Config, gap: np.ndarray) -> list[str]:
+def check_split_integrity(
+    splits: dict[str, pd.DataFrame], cfg: Config, gap: np.ndarray
+) -> list[str]:
     """Return a list of problems (empty = OK): overlap, month ranges, gap days, label timing."""
     problems: list[str] = []
     months = split_months(cfg)

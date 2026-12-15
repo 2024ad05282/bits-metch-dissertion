@@ -28,7 +28,9 @@ def extend_business_days(bdays: np.ndarray, settle_days: np.ndarray) -> np.ndarr
     return np.concatenate([bdays, after]) if after.size else bdays
 
 
-def business_day_lag(trade_days: np.ndarray, settle_days: np.ndarray, bdays: np.ndarray) -> np.ndarray:
+def business_day_lag(
+    trade_days: np.ndarray, settle_days: np.ndarray, bdays: np.ndarray
+) -> np.ndarray:
     """Business days in (trade_date, settle_date]: 0 = same day, 1 = T+1, ...
 
     A settle date that is not itself a business day counts as the next business day.
