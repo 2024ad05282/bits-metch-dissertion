@@ -71,8 +71,12 @@ class RunContext:
     def log_metrics(self, **values: Any) -> None:
         self.metrics.update(values)
 
-    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None,
-                 tb: TracebackType | None) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         duration = time.perf_counter() - self._t0
         status = "ok" if exc_type is None else f"failed: {exc_type.__name__}: {exc}"
         write_json(self.metrics, self.dir / "metrics.json")
@@ -86,7 +90,10 @@ class RunContext:
             **git_info(self.cfg.root),
             "dataset_repo": self.cfg.get_in("data.hf_repo"),
             "dataset_revision": self.cfg.get_in("data.hf_revision"),
-            "seeds": {"project": self.cfg.seed, "experiments": self.cfg.get_in("experiments.seeds")},
+            "seeds": {
+                "project": self.cfg.seed,
+                "experiments": self.cfg.get_in("experiments.seeds"),
+            },
             "packages": package_versions(),
             "input_files": {self._rel(p): file_fingerprint(p) for p in self.inputs},
             "output_files": [self._rel(p) for p in self.outputs],

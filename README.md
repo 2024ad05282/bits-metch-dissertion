@@ -51,6 +51,8 @@ reports in `reports/dev/`.
 | Report | Phase | Status |
 |---|---|---|
 | `reports/environment.md` | 0 | generated |
+| `reports/tables/data_validation.md`, `data_profile.md`, `split_summary.md` | 1 | generated (full data) |
+| `docs/data_dictionary.md` | 1 | generated |
 
 ## Repository layout
 

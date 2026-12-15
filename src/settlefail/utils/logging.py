@@ -7,8 +7,21 @@ import sys
 from pathlib import Path
 
 FORMAT = "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s"
-_NOISY = ("matplotlib", "urllib3", "httpx", "httpcore", "fsspec", "PIL", "numba", "filelock",
-          "huggingface_hub", "optuna", "shap")
+_NOISY = (
+    "matplotlib",
+    "urllib3",
+    "httpx",
+    "httpx2",
+    "httpcore",
+    "httpcore2",
+    "fsspec",
+    "PIL",
+    "numba",
+    "filelock",
+    "huggingface_hub",
+    "optuna",
+    "shap",
+)
 
 
 def _utf8_streams() -> None:

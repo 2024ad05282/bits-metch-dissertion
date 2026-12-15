@@ -14,17 +14,39 @@ from typing import Any
 import psutil
 
 KEY_PACKAGES = [
-    "numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "xgboost", "optuna", "shap",
-    "statsmodels", "scikit-posthocs", "matplotlib", "huggingface_hub", "pyyaml",
-    "python-dotenv", "typer", "joblib", "tabpfn-client",
+    "numpy",
+    "pandas",
+    "pyarrow",
+    "scipy",
+    "scikit-learn",
+    "xgboost",
+    "optuna",
+    "shap",
+    "statsmodels",
+    "scikit-posthocs",
+    "matplotlib",
+    "huggingface_hub",
+    "pyyaml",
+    "python-dotenv",
+    "typer",
+    "joblib",
+    "tabpfn-client",
 ]
 
 
 def run_cmd(args: list[str], timeout: float = 30.0, cwd: Path | None = None) -> str | None:
     """Run a command and return its stdout, or None if it fails."""
     try:
-        res = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=True,
-                             cwd=cwd, encoding="utf-8", errors="replace")
+        res = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=True,
+            cwd=cwd,
+            encoding="utf-8",
+            errors="replace",
+        )
         return res.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -45,8 +67,9 @@ def cpu_name() -> str:
         try:
             import winreg
 
-            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                                 r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            key = winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            )
             return str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip()
         except OSError:
             pass
@@ -54,8 +77,9 @@ def cpu_name() -> str:
 
 
 def gpu_info() -> list[dict[str, str]]:
-    out = run_cmd(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
-                   "--format=csv,noheader"])
+    out = run_cmd(
+        ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"]
+    )
     gpus: list[dict[str, str]] = []
     for line in (out or "").splitlines():
         parts = [p.strip() for p in line.split(",")]
@@ -73,8 +97,16 @@ def xgboost_cuda_available() -> tuple[bool, str]:
         rng = np.random.default_rng(0)
         X = rng.normal(size=(512, 4)).astype("float32")
         y = (X[:, 0] > 0).astype("float32")
-        booster = xgb.train({"device": "cuda", "tree_method": "hist", "verbosity": 0,
-                             "objective": "binary:logistic"}, xgb.DMatrix(X, label=y), 3)
+        booster = xgb.train(
+            {
+                "device": "cuda",
+                "tree_method": "hist",
+                "verbosity": 0,
+                "objective": "binary:logistic",
+            },
+            xgb.DMatrix(X, label=y),
+            3,
+        )
         ok = '"device":"cuda' in booster.save_config().replace(" ", "")
         return ok, "XGBoost trained on device=cuda" if ok else "XGBoost fell back to CPU"
     except Exception as exc:  # noqa: BLE001 - any failure means "no usable GPU"
@@ -84,7 +116,10 @@ def xgboost_cuda_available() -> tuple[bool, str]:
 def git_info(root: Path) -> dict[str, Any]:
     head = run_cmd(["git", "rev-parse", "HEAD"], cwd=root)
     status = run_cmd(["git", "status", "--porcelain"], cwd=root)
-    return {"git_hash": head or "uncommitted", "git_dirty": bool(status) if status is not None else None}
+    return {
+        "git_hash": head or "uncommitted",
+        "git_dirty": bool(status) if status is not None else None,
+    }
 
 
 def system_snapshot(root: Path, check_gpu_training: bool = True) -> dict[str, Any]:
@@ -92,8 +127,11 @@ def system_snapshot(root: Path, check_gpu_training: bool = True) -> dict[str, An
     vm = psutil.virtual_memory()
     disk = shutil.disk_usage(root)
     gpus = gpu_info()
-    cuda_ok, cuda_msg = (xgboost_cuda_available() if (gpus and check_gpu_training)
-                         else (False, "no NVIDIA GPU found" if not gpus else "not checked"))
+    cuda_ok, cuda_msg = (
+        xgboost_cuda_available()
+        if (gpus and check_gpu_training)
+        else (False, "no NVIDIA GPU found" if not gpus else "not checked")
+    )
     return {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "python_version": platform.python_version(),
@@ -118,18 +156,38 @@ def render_environment_md(snap: dict[str, Any], python_ok: bool, disk_ok: bool) 
     gpu_txt = "; ".join(f"{g['name']} ({g['memory']}, driver {g['driver']})" for g in snap["gpus"])
     rows = [
         ("Checked at", snap["timestamp"]),
-        ("Python", f"{snap['python_version']} ({'OK' if python_ok else 'outside 3.10-3.12: see decisions.md D-002'})"),
+        (
+            "Python",
+            f"{snap['python_version']} ({'OK' if python_ok else 'outside 3.10-3.12: see decisions.md D-002'})",
+        ),
         ("Platform", snap["platform"]),
         ("git", snap["git_version"] or "not found"),
-        ("Free disk", f"{snap['disk_free_gb']} GB of {snap['disk_total_gb']} GB ({'OK, >= 3 GB' if disk_ok else 'below 3 GB'})"),
-        ("RAM", f"{snap['ram_total_gb']} GB total, {snap['ram_available_gb']} GB available at check time"),
-        ("CPU", f"{snap['cpu_name']} - {snap['cpu_physical_cores']} physical / {snap['cpu_logical_cores']} logical cores"),
+        (
+            "Free disk",
+            f"{snap['disk_free_gb']} GB of {snap['disk_total_gb']} GB ({'OK, >= 3 GB' if disk_ok else 'below 3 GB'})",
+        ),
+        (
+            "RAM",
+            f"{snap['ram_total_gb']} GB total, {snap['ram_available_gb']} GB available at check time",
+        ),
+        (
+            "CPU",
+            f"{snap['cpu_name']} - {snap['cpu_physical_cores']} physical / {snap['cpu_logical_cores']} logical cores",
+        ),
         ("GPU (nvidia-smi)", gpu_txt or "none found"),
-        ("XGBoost on GPU", f"{'yes' if snap['xgboost_cuda'] else 'no'} ({snap['xgboost_cuda_message']})"),
+        (
+            "XGBoost on GPU",
+            f"{'yes' if snap['xgboost_cuda'] else 'no'} ({snap['xgboost_cuda_message']})",
+        ),
     ]
-    lines = ["# Environment", "",
-             "Generated by `python -m settlefail.cli setup-check`. Re-run it to refresh.", "",
-             "| Item | Value |", "|---|---|"]
+    lines = [
+        "# Environment",
+        "",
+        "Generated by `python -m settlefail.cli setup-check`. Re-run it to refresh.",
+        "",
+        "| Item | Value |",
+        "|---|---|",
+    ]
     lines += [f"| {k} | {v} |" for k, v in rows]
     lines += ["", "## Package versions", "", "| Package | Version |", "|---|---|"]
     lines += [f"| {k} | {v or 'not installed'} |" for k, v in snap["packages"].items()]

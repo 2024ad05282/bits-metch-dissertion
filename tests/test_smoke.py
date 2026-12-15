@@ -44,6 +44,7 @@ def test_config_rejects_forbidden_feature(tmp_path) -> None:
 
 
 def test_setup_check_runs() -> None:
-    result = CliRunner().invoke(app, ["setup-check", "--config", "configs/dev.yaml",
-                                      "--no-write-report"])
+    result = CliRunner().invoke(
+        app, ["setup-check", "--config", "configs/dev.yaml", "--no-write-report"]
+    )
     assert result.exit_code == 0, result.output

@@ -89,7 +89,9 @@ def df_to_markdown(df: pd.DataFrame, index: bool = False, digits: int = 4) -> st
     cols = [str(c) for c in frame.columns]
     lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
     for row in frame.itertuples(index=False):
-        cells = [format_cell(v, c, digits).replace("|", "\\|") for v, c in zip(row, cols, strict=True)]
+        cells = [
+            format_cell(v, c, digits).replace("|", "\\|") for v, c in zip(row, cols, strict=True)
+        ]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
@@ -103,8 +105,9 @@ def round_for_csv(df: pd.DataFrame, digits: int = 4) -> pd.DataFrame:
     return out
 
 
-def save_table(df: pd.DataFrame, name: str, out_dir: Path, index: bool = False,
-               digits: int = 4) -> tuple[Path, Path]:
+def save_table(
+    df: pd.DataFrame, name: str, out_dir: Path, index: bool = False, digits: int = 4
+) -> tuple[Path, Path]:
     """Save ``df`` as ``<name>.csv`` and ``<name>.md`` in ``out_dir``."""
     ensure_dir(out_dir)
     csv_path = out_dir / f"{name}.csv"

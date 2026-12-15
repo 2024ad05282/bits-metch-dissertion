@@ -12,10 +12,27 @@ paths:
   reports: reports
 data:
   hf_repo: rohanjain2312/settlement-trades-synthetic
-  hf_revision: null              # set to the dataset commit SHA after the first download
+  hf_revision: d667112f3468f9b57ca36b733d86997b44a9717b              # set to the dataset commit SHA after the first download
+  hf_anonymous: true             # addition: public dataset, so never send a stored HF token (D-008)
   allow_patterns: ["README.md", "data/*", "reports/*", "samples/*"]
   ignore_patterns: ["truth/*"]
   dev_sample_frac_per_month: 0.02
+  # additions: facts stated in the dataset README and reports/coverage_report.md (D-009, D-014)
+  categories:
+    ssi_match_status: [matched, mismatch, missing]
+    instruction_hour_bucket: [overnight, early_morning, business_hours, late]
+    cpty_type: [custodian, broker_dealer, asset_manager, hedge_fund, corporate_treasury]
+    asset_class: [equity, corporate_bond, government_bond, etf, repo]
+    fail_reason: [ssi_problem, shortfall, unmatched, other]
+  expected:
+    rows: 3144572
+    business_days: 503
+    months: 24
+    fail_rate: 0.0300
+    reason_shares: {ssi_problem: 0.298, shortfall: 0.249, unmatched: 0.188, other: 0.265}
+    tolerance_pp: 0.5
+    published_split_rows: {train: 2043690, val: 483249, test: 551978}
+  validation_exceptions: []      # checks explained in decisions.md are downgraded from FAIL to EXPLAINED
 split:
   by: trade_date                 # month index 1..24
   train_months: [1, 16]
