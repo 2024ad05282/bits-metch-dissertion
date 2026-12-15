@@ -40,19 +40,22 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `setup-check` | Environment report (`reports/environment.md`) |
 | `download` | Phase 1: download the dataset snapshot (never `truth/`) |
 | `build-data` | Phase 1: interim and processed layers, validation, dev sample |
+| `audit` | Phase 2: data audit, writes `01_data_audit.md` with its tables and figures |
+| `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).
 
 ## Results
 
-Reports are generated from saved artifacts only. Full-mode reports live in `reports/`; dev-mode
-reports in `reports/dev/`.
+Reports are generated from saved artifacts only. Full-mode reports live in `reports/` and are
+committed; dev-mode reports go to `reports/dev/`, which is git-ignored (D-004).
 
 | Report | Phase | Status |
 |---|---|---|
 | `reports/environment.md` | 0 | generated |
 | `reports/tables/data_validation.md`, `data_profile.md`, `split_summary.md` | 1 | generated (full data) |
 | `docs/data_dictionary.md` | 1 | generated |
+| `reports/01_data_audit.md` (D1) | 2 | generated (full data) |
 
 ## Repository layout
 

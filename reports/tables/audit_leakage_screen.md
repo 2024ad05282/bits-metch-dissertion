@@ -1,0 +1,22 @@
+| feature | kind | direction | roc_auc | roc_lo | roc_hi | pr_auc | pr_auc_no_skill | pr_lift | flag |
+|---|---|---|---|---|---|---|---|---|---|
+| cpty_fail_rate_30d | numeric | + | 0.6908 | 0.6885 | 0.6930 | 0.0705 | 0.0280 | 2.5221 | False |
+| ssi_match_status | categorical | + | 0.6384 | 0.6364 | 0.6403 | 0.0635 | 0.0280 | 2.2718 | False |
+| hours_to_confirmation | numeric | + | 0.6302 | 0.6278 | 0.6326 | 0.0550 | 0.0280 | 1.9684 | False |
+| security_fail_rate_30d | numeric | + | 0.6229 | 0.6205 | 0.6253 | 0.0501 | 0.0280 | 1.7923 | False |
+| cpty_type | categorical | + | 0.6040 | 0.6017 | 0.6062 | 0.0373 | 0.0280 | 1.3349 | False |
+| obligation_coverage_ratio | numeric | - | 0.5988 | 0.5963 | 0.6014 | 0.0604 | 0.0280 | 2.1606 | False |
+| is_cross_border | binary | + | 0.5938 | 0.5918 | 0.5959 | 0.0365 | 0.0280 | 1.3045 | False |
+| instruction_hour_bucket | categorical | + | 0.5753 | 0.5731 | 0.5776 | 0.0357 | 0.0280 | 1.2774 | False |
+| market_volatility_level | numeric | + | 0.5607 | 0.5582 | 0.5631 | 0.0366 | 0.0280 | 1.3103 | False |
+| allocation_delay_hrs | numeric | + | 0.5592 | 0.5571 | 0.5613 | 0.0388 | 0.0280 | 1.3860 | False |
+| amendment_count | numeric | + | 0.5562 | 0.5543 | 0.5582 | 0.0350 | 0.0280 | 1.2520 | False |
+| asset_class | categorical | + | 0.5548 | 0.5525 | 0.5570 | 0.0323 | 0.0280 | 1.1540 | False |
+| notional_vs_cpty_median | numeric | + | 0.5362 | 0.5337 | 0.5387 | 0.0330 | 0.0280 | 1.1791 | False |
+| chain_depth | numeric | + | 0.5333 | 0.5315 | 0.5352 | 0.0310 | 0.0280 | 1.1072 | False |
+| ssi_age_days | numeric | + | 0.5301 | 0.5276 | 0.5325 | 0.0322 | 0.0280 | 1.1531 | False |
+| pair_history_trades_90d | numeric | - | 0.5258 | 0.5234 | 0.5282 | 0.0305 | 0.0280 | 1.0913 | False |
+| abs_price_deviation_bps | numeric | + | 0.5256 | 0.5232 | 0.5281 | 0.0312 | 0.0280 | 1.1174 | False |
+| corporate_action_in_window | binary | + | 0.5232 | 0.5220 | 0.5244 | 0.0305 | 0.0280 | 1.0924 | False |
+| holiday_in_settlement_window | binary | + | 0.5228 | 0.5215 | 0.5241 | 0.0300 | 0.0280 | 1.0740 | False |
+| is_period_end | binary | + | 0.5055 | 0.5045 | 0.5065 | 0.0283 | 0.0280 | 1.0129 | False |

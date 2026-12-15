@@ -1,0 +1,22 @@
+| feature | train | val_tune | val_cal | test |
+|---|---|---|---|---|
+| ssi_match_status | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| instruction_hour_bucket | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| cpty_type | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| asset_class | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| corporate_action_in_window | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| is_cross_border | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| holiday_in_settlement_window | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| is_period_end | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| ssi_age_days | 0.0151 | 0.0151 | 0.0150 | 0.0152 |
+| hours_to_confirmation | 0.0201 | 0.0200 | 0.0201 | 0.0199 |
+| amendment_count | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| allocation_delay_hrs | 0.0149 | 0.0148 | 0.0151 | 0.0149 |
+| chain_depth | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| obligation_coverage_ratio | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| cpty_fail_rate_30d | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| pair_history_trades_90d | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| security_fail_rate_30d | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| notional_vs_cpty_median | 0.0136 | 0.0099 | 0.0101 | 0.0102 |
+| abs_price_deviation_bps | 0.0198 | 0.0203 | 0.0201 | 0.0200 |
+| market_volatility_level | 0.0000 | 0.0000 | 0.0000 | 0.0000 |

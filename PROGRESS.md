@@ -7,7 +7,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 |---|---|---|---|---|
 | 0 | Environment and repo bootstrap | n/a | n/a | [x] |
 | 1 | Data acquisition and data layers | [x] | [x] | [x] |
-| 2 | Data audit (D1) | [ ] | [ ] | [ ] |
+| 2 | Data audit (D1) | [x] | [x] | [x] |
 | 3 | EDA | [ ] | [ ] | [ ] |
 | 4 | Preprocessing and binary baselines | [ ] | [ ] | [ ] |
 | 5 | Reason model | [ ] | [ ] | [ ] |
@@ -27,3 +27,11 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   README facts recorded (D-009), interim layer with `month_idx` and `settlement_lag_bd`,
   validation 26 PASS + 1 INFO, gap rule reproduces the published split sizes exactly (D-010),
   processed full and dev splits, generated data dictionary, 37 tests passing.
+- 2026-12-15 · Phase 2 done: `audit` command and `reports/01_data_audit.md` (full data) with
+  9 sections and a "flags and actions" table. Effect sizes with 95% CIs throughout (Cramér's V,
+  rank-biserial r with DeLong CIs, bootstrap CIs, BH-FDR). Results: no leakage-screen flag (best
+  single-feature ROC-AUC 0.69, `cpty_fail_rate_30d`); both rolling fail rates are point-in-time
+  (past-only correlation higher, lag profile peaks at t-1); no VIF or near-constant flags; 4 PSI
+  flags, all within the month-to-month range already seen inside train; test fail rate 4.47% vs
+  2.15-2.80% elsewhere. Decisions D-016 to D-020. Dev-mode reports are no longer committed
+  (D-004). 58 tests passing.

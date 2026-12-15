@@ -133,6 +133,32 @@ def build_data(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         run.log_metrics(**result["metrics"])
 
 
+@app.command("audit")
+def audit(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 2: data audit -> reports/01_data_audit.md."""
+    cfg = _init(config)
+    from settlefail.audit.audit import run_audit
+    from settlefail.data.load import SPLITS, split_path
+    from settlefail.evaluation.report import build_audit_report
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "audit") as run:
+        run.add_inputs(*(split_path(cfg, s) for s in SPLITS))
+        summary = run_audit(cfg)
+        run.add_outputs(build_audit_report(cfg))
+        run.log_metrics(**{k: v for k, v in summary.items() if k.endswith("flags")})
+
+
+@app.command("report")
+def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Regenerate every report from saved artifacts."""
+    cfg = _init(config)
+    from settlefail.evaluation.report import build_all
+
+    for path in build_all(cfg):
+        log.info("Report: %s", path)
+
+
 def main() -> None:
     app()
 

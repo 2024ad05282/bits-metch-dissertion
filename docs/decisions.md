@@ -151,3 +151,72 @@ the methodology chapter of the dissertation.
   the final evaluation loads them with `labels=False`, which drops `failed`, `fail_reason` and
   `scenario_mask`.
 - **Reason:** Rules 1 and 4.
+
+### D-016 · 2026-12-15 · Phase 2 · Missing values: imputation per model
+- **Decision:** The logistic regression gets median imputation (train medians) plus one
+  missing-indicator column for every feature that has nulls in train. XGBoost receives the
+  nulls as NaN and uses its built-in missing-value handling (a learned default direction at
+  each split). Both are implemented in `features/preprocess.py` (`Preprocessor`, fitted on train
+  only).
+- **Alternatives:** Drop rows with nulls (loses rows and is not possible at scoring time);
+  model-based imputation (iterative or KNN), which is slow on two million rows and adds a second
+  model to explain; indicators only for the features whose nulls look informative.
+- **Reason:** Five features have about 1–2% nulls (audit section 7). On train, only
+  `notional_vs_cpty_median` shows a fail-rate difference between null and non-null rows whose
+  95% CI excludes zero. An indicator costs one column and does no harm when the nulls carry no
+  signal, and the spec notes that nulls may be informative (for example, a confirmation not yet
+  received).
+
+### D-017 · 2026-12-15 · Phase 2 · All 20 features are kept
+- **Decision:** No feature is dropped or transformed away after the audit.
+- **Alternatives:** Drop `market_volatility_level` (a day-level feature with a large PSI between
+  periods); drop the features whose association with failure is negligible by effect size;
+  drop `is_period_end` (the weakest single feature).
+- **Reason:** The audit raised no leakage, near-constant or VIF flag, and both rolling fail rates
+  behave as point-in-time features (D-019). A negligible marginal association does not rule out
+  value through interactions, which the tree models can use. Drift is handled by reporting
+  results per month and as a threat to validity (D-020), not by removing features.
+
+### D-018 · 2026-12-15 · Phase 2 · Test labels in the split-integrity check only
+- **Decision:** Before the freeze, test labels are read in exactly one place: the
+  split-integrity table of the data audit (fail rate and reason mix per split, with chi-square
+  and Cramér's V). `audit.split_integrity` loads only the test columns `failed` and
+  `fail_reason` for this. Every other analysis that touches test rows uses features only, and no
+  modelling, threshold, feature or tuning choice uses this table.
+- **Alternatives:** Leave test out of the split-integrity check until the final evaluation.
+- **Reason:** The spec's Phase 2 table asks for the fail rate and reason mix "across splits"
+  while restricting only the drift analysis to features. The check is descriptive. Knowing that
+  the test base rate is higher than validation's matters for how calibration results will be
+  read (a base-rate shift shows up as calibration error on test), but nothing is tuned or
+  selected on it, so rule 4 holds. The Phase 3 EDA does not use test labels at all.
+
+### D-019 · 2026-12-15 · Phase 2 · Point-in-time check: smoothing and the lag profile
+- **Decision:** The spec's check is implemented as written: each rolling fail rate is
+  recomputed from train rows as a past-only version (same entity, settled in [t − 30, t − 1]
+  calendar days) and a leaky version (past-only plus the trades still pending at t, the row
+  itself excluded), and the feature is flagged if its Spearman correlation with the leaky
+  version is higher. Both versions are smoothed toward the train fail rate with prior weight
+  m = 20 (`audit.pit_prior_weight`); a raw variant on rows with trades in both windows is a
+  robustness check. In addition, a **lag profile** correlates the feature with 30-day windows of
+  equal length whose end moves from t − 5 to t + 3. If the spec's rule raises a flag but every
+  lag-profile peak lies at t − 1 or earlier, the report says "no evidence of leakage" and
+  explains why.
+- **Alternatives:** The spec's comparison alone; rebuild the generator's exact formula (not
+  possible without reading its code, rule 2).
+- **Reason:** The leaky version always contains more trades than the past-only version, so on a
+  small sample (the 2% dev sample) it can correlate better simply because it is less noisy. The
+  equal-length windows remove this bias. On full data both checks agree: the past-only version
+  correlates more for both features, and both lag profiles peak at the window ending at t − 1
+  (`reports/01_data_audit.md`, section 5). Conclusions about point-in-time correctness are drawn
+  from the full-mode audit only.
+
+### D-020 · 2026-12-15 · Phase 2 · Reading PSI for day-level features
+- **Decision:** Next to each split's PSI against train, the drift table shows the median and the
+  maximum PSI of the individual train months against pooled train. A split whose PSI lies within
+  that within-train range is described as "not a new kind of shift". The flag threshold (0.2)
+  and the flags themselves are unchanged.
+- **Alternatives:** The 0.2 rule alone; PSI computed on one value per day.
+- **Reason:** `market_volatility_level` is constant within a trade date, so a month contains only
+  about 20 distinct values and its PSI against train is large even between train months. The
+  0.2 rule alone flags it in every period without saying whether the later periods are unusual.
+  The within-train range gives that context.

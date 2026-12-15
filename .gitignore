@@ -7,6 +7,9 @@
 data/
 outputs/
 
+# Dev-mode reports are quick checks; the committed results are full mode (D-004)
+reports/dev/
+
 # Environments and caches
 .venv/
 __pycache__/

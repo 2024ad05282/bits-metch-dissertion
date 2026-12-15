@@ -99,6 +99,7 @@ audit:
   vif_flag: 10
   effect_ci_B: 200               # bootstrap replicates for Cramér's V confidence intervals
   pit_window_days: 30            # point-in-time check window (calendar days)
+  pit_prior_weight: 20           # smoothing toward the train fail rate in the point-in-time check
 logreg:
   C_grid: [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0]
   max_iter: 2000
