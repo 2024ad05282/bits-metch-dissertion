@@ -9,7 +9,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 1 | Data acquisition and data layers | [x] | [x] | [x] |
 | 2 | Data audit (D1) | [x] | [x] | [x] |
 | 3 | EDA | [x] | [x] | [x] |
-| 4 | Preprocessing and binary baselines | [ ] | [ ] | [ ] |
+| 4 | Preprocessing and binary baselines | [x] | [x] | [x] |
 | 5 | Reason model | [ ] | [ ] | [ ] |
 | 6 | Calibration and explanations | [ ] | [ ] | [ ] |
 | 7 | TabPFN through the API, context selection | [ ] | [ ] | [ ] |
@@ -42,3 +42,11 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   every asset class; the top 10% of counterparties carry 48% of fails; 5 thin segments (all
   `corporate_treasury`); 1.13% of test trades are cold start. Realism-check template left for
   the student to fill from public sources. Decision D-021. 66 tests passing.
+- 2026-12-15 · Phase 4 done: `train-baselines` command and `reports/03_stage1_results.md`
+  (full data, validation only). Preprocessing fitted on train only. Logistic regression: C = 0.01
+  from an 11-value grid on val_tune. XGBoost: 60 TPE trials on val_tune (GPU, early stopping);
+  best trial depth 3, 1,639 rounds, `scale_pos_weight` = 1. On val_cal (231,148 trades, 40 days,
+  day-blocked bootstrap with B = 1000): PR-AUC 0.2438 [0.2344, 0.2536] for XGBoost, 0.2002
+  [0.1908, 0.2103] for logistic regression, 0.0231 for no skill; difference 0.0436 [0.0381,
+  0.0490], Holm p = 0.008. Daily top-1% capture 18.8% vs 16.2%. Metric code unit-tested against
+  scikit-learn. Decisions D-022 to D-024. 82 tests passing.

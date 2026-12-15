@@ -971,6 +971,361 @@ def build_eda_report(cfg: Config) -> Path:
 # --------------------------------------------------------------------------------------
 # registry used by `cli report`
 # --------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------
+# 03 Stage 1 results (validation only until the freeze)
+# --------------------------------------------------------------------------------------
+MODEL_NAMES = {
+    "no_skill": "No-skill (constant train fail rate)",
+    "lr": "Logistic regression",
+    "xgb": "XGBoost",
+}
+METRIC_NAMES = {
+    "pr_auc": "PR-AUC",
+    "roc_auc": "ROC-AUC",
+    "recall_at_p50": "Recall at precision >= 0.5",
+    "brier": "Brier",
+    "ece_mass": "ECE (15 equal-mass bins)",
+    "ece_width": "ECE (15 equal-width bins)",
+}
+
+
+def _metric_name(metric: str) -> str:
+    if metric in METRIC_NAMES:
+        return METRIC_NAMES[metric]
+    head, _, tail = metric.partition("_")  # e.g. top1_capture_daymean
+    k = head.removeprefix("top")
+    what = tail.replace("_daymean", "")
+    return f"Top-{k}% {what}" + (" (day mean)" if tail.endswith("daymean") else "")
+
+
+def _cell(metrics: pd.DataFrame, model: str, metric: str) -> str:
+    row = metrics[(metrics["model"] == model) & (metrics["metric"] == metric)]
+    if row.empty:
+        return ""
+    r = row.iloc[0]
+    return fmt_ci(r["estimate"], r["lo"], r["hi"])
+
+
+def _p(value: float, B: int, eq: bool = False) -> str:
+    """p-value text; a bootstrap p of 0 means no replicate crossed zero, i.e. p < 1/B."""
+    if value is None or not np.isfinite(value):
+        return ""
+    if value == 0:
+        return f"< {1 / B:.2g}"
+    return f"= {value:.3g}" if eq else f"{value:.3g}"
+
+
+def _metric_grid(metrics: pd.DataFrame, models: list[str], names: list[str]) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "model": [MODEL_NAMES.get(m, m) for m in models],
+            **{_metric_name(n): [_cell(metrics, m, n) for m in models] for n in names},
+        }
+    )
+
+
+def build_results_report(cfg: Config) -> Path:
+    s = read_json(cfg.outputs_dir / "baselines" / "baselines_summary.json")
+    vc, lr, xg = s["val_cal"], s["lr"], s["xgb"]
+    B = int(vc["bootstrap_B"])
+    topk = [float(k) for k in cfg["evaluation"]["topk"]]
+    tk = [f"top{100 * k:g}" for k in topk]
+    out: list[str] = [
+        header(
+            cfg,
+            "Stage 1 results (validation only)",
+            "train-baselines",
+            "**Validation results only.** Every number in this report comes from val_tune "
+            "(tuning) or val_cal (evaluation). The test set is scored once, after the "
+            "`stage1-freeze` tag (Phase 9, rule 4). The report grows phase by phase: it now holds "
+            "the Phase 4 baselines on **raw, uncalibrated scores**; calibration (Phase 6), "
+            "TabPFN (Phase 7), routing (Phase 8) and the test results (Phase 9) are added later.",
+        )
+    ]
+
+    # 1 setup ---------------------------------------------------------------------------
+    rows, fails = s["rows"], s["fails"]
+    setup = pd.DataFrame(
+        {
+            "split": list(rows),
+            "role": [
+                {
+                    "train": "fit models and preprocessor",
+                    "val_tune": "tuning, early stopping",
+                    "val_cal": "evaluation (later: calibration, thresholds)",
+                }[k]
+                for k in rows
+            ],
+            "trades": [rows[k] for k in rows],
+            "fails": [fails[k] for k in rows],
+            "fail rate": [pct(fails[k] / rows[k]) for k in rows],
+        }
+    )
+    out += [
+        "## 1. Setup",
+        "",
+        md(setup),
+        "- **Inputs:** the 20 features only, through `get_model_inputs()` (rule 1). The "
+        "preprocessor is fitted on train only and saved (`models/preprocessor.joblib`).",
+        f"- **Logistic regression** ({s['design_columns']['lr']} design columns): median "
+        "imputation, a missing indicator for each feature with nulls in train "
+        f"({', '.join(f'`{c}`' for c in s['missing_indicators']) or 'none'}), standard scaling "
+        'of numeric features, one-hot categoricals; L2 penalty, `class_weight="balanced"`, C '
+        "chosen by val_tune PR-AUC on the grid "
+        f"{', '.join(f'{c:g}' for c in lr['C_grid'])}.",
+        f"- **XGBoost** ({s['design_columns']['xgb']} design columns): nulls kept as NaN "
+        "(learned default directions), one-hot categoricals, no scaling; `hist` trees on "
+        f"`{xg['device']}`; seeded Optuna TPE search, {xg['n_trials']} trials, each early-stopped "
+        f"on val_tune AUCPR after {xg['early_stopping_rounds']} rounds without gain (at most "
+        f"{xg['max_rounds']} rounds); `scale_pos_weight` searched over 1 and n_neg/n_pos = "
+        f"{xg['pos_weight_option']:.2f}. The objective of each trial is val_tune PR-AUC "
+        "(average precision).",
+        f"- **Evaluation:** val_cal, {vc['rows']:,} trades, {vc['fails']:,} fails, {vc['days']} "
+        f"settlement days in {vc['months']} calendar months. 95% CIs come from a day-blocked "
+        f"bootstrap (B = {vc['bootstrap_B']}): settlement days are resampled with replacement "
+        "within each month, percentile intervals. PR-AUC is average precision (step-wise, no "
+        "interpolation).",
+        "",
+    ]
+
+    # 2 tuning --------------------------------------------------------------------------
+    lr_hist = table(cfg, "baselines_lr_tuning")
+    lr_disp = pd.DataFrame(
+        {
+            "C": [f"{c:g}" for c in lr_hist["C"]],
+            "val_tune PR-AUC": lr_hist["val_tune_pr_auc"],
+            "val_tune ROC-AUC": lr_hist["val_tune_roc_auc"],
+            "iterations": lr_hist["n_iter"],
+            "converged": lr_hist["converged"].map({True: "yes", False: "no"}),
+            "fit seconds": [f"{v:.1f}" for v in lr_hist["fit_seconds"]],
+            "selected": lr_hist["selected"].map({True: "yes", False: ""}),
+        }
+    )
+    trials = table(cfg, "baselines_xgb_trials")
+    weighted = np.isclose(trials["scale_pos_weight"], xg["pos_weight_option"])
+    params = [
+        "max_depth",
+        "learning_rate",
+        "min_child_weight",
+        "subsample",
+        "colsample_bytree",
+        "reg_lambda",
+        "reg_alpha",
+        "gamma",
+        "scale_pos_weight",
+        "n_rounds",
+    ]
+    best = pd.DataFrame(
+        {
+            "parameter": params,
+            "value": [f"{xg[p]:.4g}" if isinstance(xg[p], float) else str(xg[p]) for p in params],
+        }
+    )
+    spread = trials["val_tune_pr_auc"]
+    out += [
+        "## 2. Tuning on val_tune",
+        "",
+        "### 2.1 Logistic regression",
+        "",
+        fig("baselines_lr_c_curve", "Logistic regression: val_tune PR-AUC across the C grid"),
+        md(lr_disp),
+        f"The selected C is {lr['C']:g}. "
+        + (
+            "Every fit converged."
+            if lr["all_converged"]
+            else "**Some fits did not converge** within `logreg.max_iter` iterations."
+        ),
+        "",
+        "### 2.2 XGBoost",
+        "",
+        fig("baselines_xgb_optuna_history", "XGBoost: val_tune PR-AUC per Optuna trial"),
+        fig(
+            "baselines_xgb_learning_curve",
+            "XGBoost: val_tune AUCPR per boosting round, selected trial",
+        ),
+        md(best),
+        f"Best val_tune PR-AUC {xg['val_tune_pr_auc']:.4f} (trial "
+        f"{int(trials.loc[trials['selected'], 'trial'].iloc[0]) + 1} of {len(trials)}). Across "
+        f"trials, val_tune PR-AUC ranged from {spread.min():.4f} to {spread.max():.4f}; "
+        f"{int(weighted.sum())} trials used `scale_pos_weight` = n_neg/n_pos (best "
+        f"{spread[weighted].max():.4f})"
+        + (
+            f" and {int((~weighted).sum())} used 1 (best {spread[~weighted].max():.4f})."
+            if (~weighted).any()
+            else "; no trial used 1."
+        )
+        + " The early-stopping curve uses XGBoost's own AUCPR, which interpolates differently "
+        "from average precision; model selection uses average precision. All trials are in "
+        "`tables/baselines_xgb_trials.csv`.",
+        "",
+    ]
+
+    # 3 val_cal -------------------------------------------------------------------------
+    metrics = table(cfg, "baselines_val_cal_metrics")
+    models = ["no_skill", "lr", "xgb"]
+    rank = _metric_grid(metrics, models, ["pr_auc", "roc_auc", "recall_at_p50"])
+    topt = _metric_grid(metrics, models, [f"{t}_{w}" for t in tk for w in ("capture", "precision")])
+    topd = _metric_grid(
+        metrics, models, [f"{t}_{w}_daymean" for t in tk for w in ("capture", "precision")]
+    )
+    prob = _metric_grid(metrics, models, ["brier", "ece_mass", "ece_width"])
+    comp = table(cfg, "baselines_val_cal_comparisons")
+    cdisp = pd.DataFrame(
+        {
+            "comparison": [
+                f"{MODEL_NAMES.get(a, a)} - {MODEL_NAMES.get(b, b)}"
+                for a, b in zip(comp["model_a"], comp["model_b"], strict=True)
+            ],
+            "metric": [_metric_name(m) for m in comp["metric"]],
+            "test": comp["test"],
+            "difference [95% CI]": ci(comp, "diff", "lo", "hi"),
+            "p": [_p(v, B) for v in comp["p"]],
+            "p (Holm)": [_p(v, B) for v in comp["p_holm"]],
+        }
+    )
+    thr = table(cfg, "baselines_val_cal_thresholds")
+    thr = thr[thr["model"] != "no_skill"]
+    tdisp = pd.DataFrame(
+        {
+            "model": [MODEL_NAMES.get(m, m) for m in thr["model"]],
+            "rule": thr["rule"],
+            "threshold": [
+                f"{t:.4f}" if np.isfinite(t) else "none reaches precision 0.5"
+                for t in thr["threshold"]
+            ],
+            "TP": thr["tp"].astype("Int64"),
+            "FP": thr["fp"].astype("Int64"),
+            "FN": thr["fn"].astype("Int64"),
+            "TN": thr["tn"].astype("Int64"),
+            "precision [95% CI]": ci(thr, "precision", "precision_lo", "precision_hi"),
+            "recall [95% CI]": ci(thr, "recall", "recall_lo", "recall_hi"),
+            "F1 [95% CI]": ci(thr, "f1", "f1_lo", "f1_hi"),
+            "accuracy": thr["accuracy"],
+            "balanced accuracy": thr["balanced_accuracy"],
+        }
+    )
+    nos = table(cfg, "baselines_val_cal_thresholds").query("model == 'no_skill'")
+    pr = {m: metrics.query("model == @m and metric == 'pr_auc'").iloc[0] for m in models}
+    d = comp[(comp["metric"] == "pr_auc") & (comp["test"] == "paired bootstrap")].iloc[0]
+    better = "higher" if d["diff"] > 0 else "lower"
+    sig = d["lo"] > 0 or d["hi"] < 0
+    out += [
+        "## 3. Results on val_cal (raw scores)",
+        "",
+        "### 3.1 Ranking metrics",
+        "",
+        "The no-skill row is a constant score equal to the train fail rate: it ranks trades at "
+        "random, so its PR-AUC equals the val_cal fail rate and its top-k capture is about k "
+        "(slightly more, because ceil(k x trades of the day) trades are flagged each day).",
+        "",
+        md(rank),
+        fig("baselines_pr_curves", "Precision-recall curves on val_cal, raw scores"),
+        f"**Finding.** XGBoost reaches a val_cal PR-AUC of {pr['xgb']['estimate']:.4f} "
+        f"[{pr['xgb']['lo']:.4f}, {pr['xgb']['hi']:.4f}] and logistic regression "
+        f"{pr['lr']['estimate']:.4f} [{pr['lr']['lo']:.4f}, {pr['lr']['hi']:.4f}], against "
+        f"{pr['no_skill']['estimate']:.4f} for no skill (about "
+        f"{pr['xgb']['estimate'] / pr['no_skill']['estimate']:.1f}x and "
+        f"{pr['lr']['estimate'] / pr['no_skill']['estimate']:.1f}x the fail rate). XGBoost's "
+        f"PR-AUC is {better} by {abs(d['diff']):.4f} [{d['lo']:.4f}, {d['hi']:.4f}] "
+        f"(paired bootstrap, Holm-adjusted p {_p(d['p_holm'], B, eq=True)}); the 95% CI of the "
+        f"difference {'excludes' if sig else 'includes'} zero.",
+        "",
+        "### 3.2 Daily top-k capture and precision",
+        "",
+        "Each settlement day, the top k% of trades by score are flagged. Capture = share of "
+        "all fails that were flagged; precision = share of flagged trades that failed. Micro "
+        "values pool the days (primary); day-mean values average the days (secondary).",
+        "",
+        md(topt),
+        md(topd),
+        fig("baselines_topk_capture", "Daily top-k capture on val_cal with 95% CIs"),
+        "### 3.3 Threshold metrics (optimistic)",
+        "",
+        "Thresholds are chosen on val_cal and evaluated on the same rows, so these values are "
+        "**optimistic** (in-sample). From Phase 6 on they are chosen on calibrated val_cal "
+        "scores and applied unchanged to test. Rules: `f1_max` maximises F1, `youden` maximises "
+        "TPR - FPR (its balanced accuracy is the spec's balanced-accuracy metric), "
+        "`precision_50` gives the highest recall with precision >= 0.5. The CIs hold each "
+        "threshold fixed.",
+        "",
+        md(tdisp),
+        "The no-skill model flags nothing at any threshold: accuracy "
+        + f"{nos.iloc[0]['accuracy']:.4f}"
+        + ", precision undefined, recall 0, F1 0. Accuracy is never shown without this row.",
+        "",
+        "### 3.4 Probability metrics (before calibration)",
+        "",
+        md(prob),
+        "Logistic regression uses balanced class weights, which inflate its predicted "
+        "probabilities on purpose (a fail counts about "
+        f"{xg['pos_weight_option']:.0f} times a settled trade), so its Brier score and ECE are "
+        "poor before calibration. "
+        + (
+            "The selected XGBoost model uses `scale_pos_weight` = n_neg/n_pos, which inflates "
+            "its probabilities in the same way. "
+            if xg["scale_pos_weight"] > 1
+            else "The selected XGBoost model uses `scale_pos_weight` = 1 (no class weighting), "
+            "so its probabilities start out close to the observed fail rates. "
+        )
+        + "Phase 6 calibrates both models on val_cal with day-blocked cross-fitting and "
+        "reports these metrics again.",
+        "",
+        "### 3.5 Paired comparison: XGBoost vs logistic regression",
+        "",
+        md(cdisp),
+        "Paired bootstrap on identical day resamples: p = 2 min(P(diff <= 0), P(diff >= 0)); "
+        f'"< {1 / B:.2g}" means that no replicate crossed zero (p < 1/B); the Holm '
+        "adjustment then uses 1/B, which is conservative. "
+        "The DeLong test treats trades as independent, so its interval is narrower than the "
+        "day-blocked one. Holm adjustment over all rows of this table (one family).",
+        "",
+    ]
+
+    # 4 compute -------------------------------------------------------------------------
+    comp_t = table(cfg, "baselines_compute")
+    out += [
+        "## 4. Compute",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "model": [MODEL_NAMES.get(m, m) for m in comp_t["model"]],
+                    "device": comp_t["device"],
+                    "fits": comp_t["fits"],
+                    "tuning seconds": [f"{v:.1f}" for v in comp_t["tuning_seconds"]],
+                    "selected fit seconds": [f"{v:.1f}" for v in comp_t["selected_fit_seconds"]],
+                    "tuning peak memory (MB)": [f"{v:.0f}" for v in comp_t["tuning_peak_mem_mb"]],
+                    "scoring ms per 1,000 trades": [
+                        f"{v:.2f}" for v in comp_t["score_ms_per_1000"]
+                    ],
+                    "scoring peak memory (MB)": [f"{v:.1f}" for v in comp_t["score_peak_mem_mb"]],
+                }
+            )
+        ),
+        "Scoring time covers preprocessing and prediction of val_cal on the CPU. Peak memory "
+        "is the increase in this process's resident memory during the step (GPU memory not "
+        "included). Hardware: `reports/environment.md`.",
+        "",
+    ]
+    return write_text(cfg.reports_dir / "03_stage1_results.md", "\n".join(out))
+
+
+# --------------------------------------------------------------------------------------
+# 04 reason model
+# --------------------------------------------------------------------------------------
+REASON_MODEL_NAMES = {
+    "prior": "Prior (train reason shares)",
+    "lr": "Logistic regression (multinomial)",
+    "xgb": "XGBoost (multi:softprob)",
+}
+REASON_METRICS = {
+    "macro_f1": "Macro-F1",
+    "accuracy": "Accuracy",
+    "log_loss": "Log loss",
+    "top_label_ece": "Top-label ECE (15 equal-mass bins)",
+}
+
+
 REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = [
     (
         "01_data_audit.md",
@@ -978,6 +1333,11 @@ REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = 
         lambda cfg: cfg.outputs_dir / "audit" / "audit_summary.json",
     ),
     ("02_eda.md", build_eda_report, lambda cfg: cfg.outputs_dir / "eda" / "eda_summary.json"),
+    (
+        "03_stage1_results.md",
+        build_results_report,
+        lambda cfg: cfg.outputs_dir / "baselines" / "baselines_summary.json",
+    ),
 ]
 
 

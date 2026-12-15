@@ -48,6 +48,22 @@ REASON_COLORS = {
     "unmatched": PALETTE[2],
     "other": PALETTE[3],
 }
+# models keep one colour in every results figure; the no-skill baseline is a neutral grey
+NO_SKILL_GREY = "#8c8c8c"
+MODEL_COLORS = {
+    "lr": PALETTE[0],
+    "xgb": PALETTE[1],
+    "tabpfn": PALETTE[2],
+    "routed": PALETTE[3],
+    "no_skill": NO_SKILL_GREY,
+}
+MODEL_LABELS = {
+    "no_skill": "No-skill",
+    "lr": "Logistic regression",
+    "xgb": "XGBoost",
+    "tabpfn": "TabPFN",
+    "routed": "Routed",
+}
 
 
 def apply_style() -> None:

@@ -169,6 +169,32 @@ def eda(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         )
 
 
+@app.command("train-baselines")
+def train_baselines(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 4: preprocessor, logistic regression and tuned XGBoost; val_cal metrics."""
+    cfg = _init(config)
+    from settlefail.data.load import split_path
+    from settlefail.evaluation.report import build_results_report
+    from settlefail.models.baselines import run_baselines
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "train-baselines") as run:
+        run.add_inputs(*(split_path(cfg, s) for s in ("train", "val_tune", "val_cal")))
+        summary = run_baselines(cfg)
+        run.add_outputs(
+            cfg.models_dir / "preprocessor.joblib",
+            cfg.models_dir / "logreg.joblib",
+            cfg.models_dir / "xgb.ubj",
+            build_results_report(cfg),
+        )
+        run.log_metrics(
+            lr_C=summary["lr"]["C"],
+            xgb_device=summary["xgb"]["device"],
+            xgb_val_tune_pr_auc=summary["xgb"]["val_tune_pr_auc"],
+            **{f"val_cal_pr_auc_{m}": v for m, v in summary["headline"].items()},
+        )
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""

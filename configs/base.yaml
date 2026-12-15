@@ -67,7 +67,6 @@ xgb:
   # additions
   max_estimators: 3000
   device: auto                   # auto | cpu | cuda (auto = cuda if XGBoost can use the GPU)
-  pruning: true                  # Optuna median pruning of clearly bad trials (decisions.md)
 tabpfn:
   backend: api                         # Prior Labs cloud API via tabpfn-client
   client_version: "0.11.2"

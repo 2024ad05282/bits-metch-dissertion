@@ -242,3 +242,67 @@ the methodology chapter of the dissertation.
   more); a fixed minimum number of rows or train fails for "thin".
 - **Reason:** Rules 3–5 (no test labels before the freeze); readable figures; thresholds taken
   from the spec where it gives one (top 10%, 30 val_cal fails).
+
+### D-022 · 2026-12-15 · Phase 4 · Metric and bootstrap implementation
+- **Decision:**
+  - Metrics are implemented once in `evaluation/` with optional sample weights and unit-tested
+    against scikit-learn. PR-AUC is average precision (step-wise). A trade is flagged when its
+    score is at least the threshold.
+  - Top-k capture shares ties at the day's cut-off fairly: if r of t tied trades must be
+    flagged, each counts r / t (the expected value under a random tie-break). A constant score
+    therefore captures about k, the no-skill value.
+  - The no-skill row is a constant score equal to the train fail rate. It flags nothing at any
+    threshold ("always predict no-fail").
+  - Threshold rules (`f1_max`, `youden`, `precision_50`): ties go to the highest threshold (the
+    fewest flagged trades). `precision_50` is undefined when no threshold reaches precision
+    0.5. In Phase 4 the thresholds are chosen on raw val_cal scores and evaluated on the same
+    rows, so the report labels those metrics optimistic.
+  - Bootstrap: days are `settle_date` values; strata are the calendar months of those days. A
+    replicate is a vector of day weights (how often each day was drawn), which equals
+    evaluating the concatenated resample. The seed is the project seed, so every phase that
+    evaluates val_cal uses identical resamples and comparisons across phases stay paired. ECE
+    bins and thresholds are fixed on the full evaluation set and held fixed in the replicates.
+  - Paired bootstrap p = 2 min(P(Δ ≤ 0), P(Δ ≥ 0)). A p of 0 is reported as "< 1/B" and
+    replaced by 1/B in the Holm adjustment (conservative). Holm runs over all rows of one
+    comparison table (one family). ROC-AUC differences are tested only with DeLong, as the spec
+    says, so the same hypothesis is not counted twice in the family.
+- **Alternatives:** Break top-k ties by row order (arbitrary, and biased for calibrated scores
+  with many ties); re-choose thresholds and ECE bins inside every replicate (wider CIs that
+  also include selection noise); copy the resampled rows (slower, same numbers).
+- **Reason:** Exact agreement with the standard definitions (tested), deterministic results,
+  and a bootstrap fast enough for B = 1000 on about 230,000 val_cal rows.
+
+### D-023 · 2026-12-15 · Phase 4 · Baseline training protocol
+- **Decision:**
+  - Logistic regression: lbfgs, L2 penalty, `class_weight="balanced"`. Each C on the grid is
+    fitted on train and scored on val_tune. Ties in val_tune PR-AUC go to the smaller C. The
+    model fitted on train at that C is kept; there is no refit.
+  - XGBoost: train and val_tune matrices are built once (`QuantileDMatrix`, 256 bins) and
+    reused by every trial. Early stopping uses XGBoost's `aucpr` on val_tune (as the spec
+    says), and the booster is cut back to its best round. The Optuna objective is val_tune
+    average precision computed by `evaluation.metrics`, because XGBoost's `aucpr` interpolates
+    the curve differently from average precision, the study's primary metric.
+  - Optuna: TPE sampler seeded with the project seed (10 random start-up trials, the default).
+    `scale_pos_weight` is a categorical choice between 1 and n_neg/n_pos of train. The best
+    trial's booster is the final model, with no refit.
+  - No pruning: the `xgb.pruning` key planned in D-007 is removed.
+  - After training, the booster is switched to the CPU for scoring, so scoring latency is
+    measured on the same device for every local model. Latency includes preprocessing.
+- **Alternatives:** Optimise XGBoost's `aucpr` directly; refit the best parameters on train
+  (same data, so the same model at more cost); Optuna median pruning.
+- **Reason:** Selection follows the primary metric. Early stopping already ends poor trials
+  early. Median pruning compares trials at equal boosting rounds, so it would favour high
+  learning rates and cut off slow trials that end well. A full search takes about an hour on
+  this GPU, which is acceptable.
+
+### D-024 · 2026-12-15 · Phase 4 · Where validation results are reported
+- **Decision:** `reports/03_stage1_results.md` (deliverable D2) is built up phase by phase.
+  Until the freeze it holds validation results only and says so at the top. Phase 4 adds the
+  baselines on raw scores; later phases add calibrated results, TabPFN, routing and, after the
+  freeze, test. Raw scores are saved in `outputs/scores/baselines_{val_tune,val_cal}.parquet`
+  with `trade_id` and the two score columns only. Labels are joined from the split files when
+  needed.
+- **Alternatives:** A separate Phase 4 report; results only as tables until Phase 9.
+- **Reason:** The mid-semester review needs a readable validation report. One growing report
+  avoids two documents with overlapping numbers. Score files without labels keep the Stage 2
+  contract clean (labels are a separate, evaluation-only file).
