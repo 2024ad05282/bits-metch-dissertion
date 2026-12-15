@@ -8,7 +8,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 0 | Environment and repo bootstrap | n/a | n/a | [x] |
 | 1 | Data acquisition and data layers | [x] | [x] | [x] |
 | 2 | Data audit (D1) | [x] | [x] | [x] |
-| 3 | EDA | [ ] | [ ] | [ ] |
+| 3 | EDA | [x] | [x] | [x] |
 | 4 | Preprocessing and binary baselines | [ ] | [ ] | [ ] |
 | 5 | Reason model | [ ] | [ ] | [ ] |
 | 6 | Calibration and explanations | [ ] | [ ] | [ ] |
@@ -35,3 +35,10 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   flags, all within the month-to-month range already seen inside train; test fail rate 4.47% vs
   2.15-2.80% elsewhere. Decisions D-016 to D-020. Dev-mode reports are no longer committed
   (D-004). 58 tests passing.
+- 2026-12-15 · Phase 3 done: `eda` command and `reports/02_eda.md` (full data, 10 sections,
+  10 figures with table twins). Label-based views use train + validation only; test appears
+  without labels. Highlights: fail rate 2.69% over train + validation (monthly 2.04%-4.74%);
+  `ssi_match_status` drives the reason mix (V = 0.50); T+2 trades fail more often than T+1 in
+  every asset class; the top 10% of counterparties carry 48% of fails; 5 thin segments (all
+  `corporate_treasury`); 1.13% of test trades are cold start. Realism-check template left for
+  the student to fill from public sources. Decision D-021. 66 tests passing.

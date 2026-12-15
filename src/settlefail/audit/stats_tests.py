@@ -103,19 +103,27 @@ def holm(pvalues: np.ndarray, alpha: float = 0.05) -> tuple[np.ndarray, np.ndarr
 
 
 def proportion_diff_ci(k1: int, n1: int, k0: int, n0: int, ci: float = 0.95) -> dict:
-    """Difference of two proportions (group 1 - group 0) with a Wald CI and a chi-square p."""
+    """Difference of two proportions (group 1 - group 0) with a Wald CI and a chi-square p,
+    and the risk ratio p1 / p0 with a Katz log-scale CI (NaN when a group has no events)."""
     p1, p0 = k1 / n1, k0 / n0
     se = np.sqrt(p1 * (1 - p1) / n1 + p0 * (1 - p0) / n0)
     z = stats.norm.ppf(0.5 + ci / 2)
     table = np.array([[k1, n1 - k1], [k0, n0 - k0]], dtype=float)
     p = float(stats.chi2_contingency(table, correction=False)[1]) if table.min() >= 0 else np.nan
+    rr, rr_lo, rr_hi = np.nan, np.nan, np.nan
+    if k1 > 0 and k0 > 0:
+        rr = p1 / p0
+        se_log = np.sqrt(1 / k1 - 1 / n1 + 1 / k0 - 1 / n0)
+        rr_lo, rr_hi = rr * np.exp(-z * se_log), rr * np.exp(z * se_log)
     return {
         "p1": p1,
         "p0": p0,
         "diff": p1 - p0,
         "lo": p1 - p0 - z * se,
         "hi": p1 - p0 + z * se,
-        "risk_ratio": p1 / p0 if p0 > 0 else np.nan,
+        "risk_ratio": rr,
+        "rr_lo": float(rr_lo),
+        "rr_hi": float(rr_hi),
         "p": p,
     }
 

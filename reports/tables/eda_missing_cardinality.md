@@ -1,0 +1,22 @@
+| feature | kind | n_unique_train | null_train | null_val_tune | null_val_cal | null_test |
+|---|---|---|---|---|---|---|
+| ssi_match_status | categorical | 3 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| instruction_hour_bucket | categorical | 4 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| cpty_type | categorical | 5 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| asset_class | categorical | 5 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| corporate_action_in_window | binary | 2 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| is_cross_border | binary | 2 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| holiday_in_settlement_window | binary | 2 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| is_period_end | binary | 2 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| ssi_age_days | numeric | 11517 | 0.0151 | 0.0151 | 0.0150 | 0.0152 |
+| hours_to_confirmation | numeric | 1954612 | 0.0201 | 0.0200 | 0.0201 | 0.0199 |
+| amendment_count | numeric | 11 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| allocation_delay_hrs | numeric | 522658 | 0.0149 | 0.0148 | 0.0151 | 0.0149 |
+| chain_depth | numeric | 9 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| obligation_coverage_ratio | numeric | 969861 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| cpty_fail_rate_30d | numeric | 27516 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| pair_history_trades_90d | numeric | 5173 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| security_fail_rate_30d | numeric | 8682 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| notional_vs_cpty_median | numeric | 1967496 | 0.0136 | 0.0099 | 0.0101 | 0.0102 |
+| abs_price_deviation_bps | numeric | 1953953 | 0.0198 | 0.0203 | 0.0201 | 0.0200 |
+| market_volatility_level | numeric | 329 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |

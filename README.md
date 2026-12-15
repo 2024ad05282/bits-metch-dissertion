@@ -41,6 +41,7 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `download` | Phase 1: download the dataset snapshot (never `truth/`) |
 | `build-data` | Phase 1: interim and processed layers, validation, dev sample |
 | `audit` | Phase 2: data audit, writes `01_data_audit.md` with its tables and figures |
+| `eda` | Phase 3: exploratory analysis, writes `02_eda.md` with its tables and figures |
 | `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).
@@ -56,6 +57,7 @@ committed; dev-mode reports go to `reports/dev/`, which is git-ignored (D-004).
 | `reports/tables/data_validation.md`, `data_profile.md`, `split_summary.md` | 1 | generated (full data) |
 | `docs/data_dictionary.md` | 1 | generated |
 | `reports/01_data_audit.md` (D1) | 2 | generated (full data) |
+| `reports/02_eda.md` (includes the realism-check template to fill in) | 3 | generated (full data) |
 
 ## Repository layout
 

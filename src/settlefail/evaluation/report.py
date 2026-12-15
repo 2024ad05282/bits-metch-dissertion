@@ -583,6 +583,392 @@ def build_audit_report(cfg: Config) -> Path:
 
 
 # --------------------------------------------------------------------------------------
+# 02 EDA
+# --------------------------------------------------------------------------------------
+def _rate_cols(df: pd.DataFrame) -> list[str]:
+    return ci(df, "fail_rate", "fail_rate_lo", "fail_rate_hi")
+
+
+def build_eda_report(cfg: Config) -> Path:
+    s = read_json(cfg.outputs_dir / "eda" / "eda_summary.json")
+    rows, overall, k = s["rows"], s["overall"], s["constants"]
+    classes = list(s["reason_mix"])
+    n_lab = rows["train"] + rows["val_tune"] + rows["val_cal"]
+    out: list[str] = [
+        header(
+            cfg,
+            "Exploratory data analysis",
+            "eda",
+            "Label-based analyses (fail rates, reason mixes) use **train + validation only**: "
+            f"train, val_tune and val_cal, {n_lab:,} trades. Test rows ({rows['test']:,}) appear "
+            "only without labels: daily volume, trades per counterparty, cold start, null rates "
+            "and cardinalities. Rates carry Wilson 95% CIs; these treat trades as independent, so "
+            "they are too narrow for day-level effects such as volatility (the evaluation in "
+            "Phase 9 resamples whole settlement days).",
+        )
+    ]
+
+    # 1 time ------------------------------------------------------------------------------
+    monthly = table(cfg, "eda_monthly")
+    mdisp = pd.DataFrame(
+        {
+            "month": monthly["month_idx"],
+            "calendar month": monthly["month"],
+            "split": monthly["split"],
+            "rows": monthly["rows"],
+            "fails": monthly["fails"],
+            "fail rate [95% CI]": _rate_cols(monthly),
+        }
+    )
+    lo_m = monthly.loc[monthly["fail_rate"].idxmin()]
+    hi_m = monthly.loc[monthly["fail_rate"].idxmax()]
+    out += [
+        "## 1. Volume and fails over time",
+        "",
+        fig("eda_daily_volume_fails", "Trades and failed trades per trade date"),
+        fig("eda_monthly_fail_rate", "Fail rate per month (train and validation)"),
+        md(mdisp),
+        f"**Finding.** The fail rate over train + validation is {pct(overall['fail_rate'])} "
+        f"[{pct(overall['lo'])}, {pct(overall['hi'])}]. By month it ranges from "
+        f"{pct(lo_m['fail_rate'])} (month {int(lo_m['month_idx'])}, {lo_m['month']}, "
+        f"{lo_m['split']}) to {pct(hi_m['fail_rate'])} (month {int(hi_m['month_idx'])}, "
+        f"{hi_m['month']}, {hi_m['split']}). Daily values are in `tables/eda_daily.csv`; the "
+        "gap days removed before validation and test (decisions.md D-010) are not in any split.",
+        "",
+    ]
+
+    # 2 categories ------------------------------------------------------------------------
+    cat = table(cfg, "eda_by_category")
+    cdisp = pd.DataFrame(
+        {
+            "feature": cat["feature"],
+            "level": cat["level"],
+            "rows": cat["rows"],
+            "fails": cat["fails"],
+            "fail rate [95% CI]": _rate_cols(cat),
+            **{f"share {c}": cat[f"share_{c}"] for c in classes},
+        }
+    )
+    assoc = table(cfg, "eda_reason_association")
+    adisp = pd.DataFrame(
+        {
+            "feature": assoc["feature"],
+            "failed trades": assoc["fails"],
+            "chi2": assoc["chi2"],
+            "dof": assoc["dof"],
+            "p": assoc["p"],
+            "Cramér's V [95% CI]": ci(assoc, "cramers_v", "v_lo", "v_hi"),
+        }
+    )
+    lines = []
+    for f, g in cat.groupby("feature", sort=False):
+        top, low = g.loc[g["fail_rate"].idxmax()], g.loc[g["fail_rate"].idxmin()]
+        lines.append(
+            f"`{f}`: highest `{top['level']}` {pct(top['fail_rate'])}, lowest `{low['level']}` "
+            f"{pct(low['fail_rate'])}."
+        )
+    best = assoc.loc[assoc["cramers_v"].idxmax()]
+    out += [
+        "## 2. Fail rate and reason mix by category",
+        "",
+        fig("eda_fail_rate_by_category", "Fail rate by category level"),
+        fig("eda_reason_mix_by_category", "Fail-reason mix by category level"),
+        md(cdisp),
+        "Association between each feature and the fail reason, among failed trades (chi-square "
+        f"test of independence; Cramér's V with a {k['effect_ci_B']}-replicate bootstrap CI):",
+        "",
+        md(adisp),
+        "**Finding.** " + " ".join(lines) + f" The reason mix depends most on `{best['feature']}` "
+        f"(V = {best['cramers_v']:.4f} [{best['v_lo']:.4f}, {best['v_hi']:.4f}]).",
+        "",
+    ]
+
+    # 3 flags and volatility --------------------------------------------------------------
+    flags = table(cfg, "eda_by_flag")
+    fdisp = pd.DataFrame(
+        {
+            "feature": flags["feature"],
+            "share of trades with flag": flags["share_with"],
+            "fail rate with [95% CI]": ci(flags, "fail_rate_with", "with_lo", "with_hi"),
+            "fail rate without [95% CI]": ci(
+                flags, "fail_rate_without", "without_lo", "without_hi"
+            ),
+            "difference [95% CI]": ci(flags, "difference", "diff_lo", "diff_hi"),
+            "risk ratio [95% CI]": ci(flags, "risk_ratio", "rr_lo", "rr_hi", digits=2),
+            "p": flags["p"],
+        }
+    )
+    vol = table(cfg, "eda_by_volatility")
+    vdisp = pd.DataFrame(
+        {
+            "bucket": vol["bucket"],
+            "market_volatility_level": vol["range"],
+            "days": vol["days"],
+            "rows": vol["rows"],
+            "fails": vol["fails"],
+            "fail rate [95% CI]": _rate_cols(vol),
+        }
+    )
+    flag_lines = [
+        f"`{r['feature']}`: risk ratio {r['risk_ratio']:.2f} [{r['rr_lo']:.2f}, {r['rr_hi']:.2f}]."
+        for _, r in flags.iterrows()
+    ]
+    v_top, v_low = vol.iloc[-1], vol.iloc[0]
+    out += [
+        "## 3. Calendar, cross-border and corporate-action flags; volatility",
+        "",
+        fig("eda_flags_volatility", "Fail rate by binary flag and by volatility quintile"),
+        md(fdisp),
+        f"Volatility buckets: `market_volatility_level` is constant within a trade date, so the "
+        f"{k['volatility_buckets']} buckets are quantiles of the per-day values over train days "
+        "(decisions.md D-021).",
+        "",
+        md(vdisp),
+        "**Finding.** "
+        + " ".join(flag_lines)
+        + f" Fail rate on the most volatile days ({v_top['bucket']}) is "
+        f"{pct(v_top['fail_rate'])} vs {pct(v_low['fail_rate'])} on the least volatile "
+        f"({v_low['bucket']}). Each bucket holds only about {int(vol['days'].median())} trading "
+        "days, so the volatility comparison rests on few independent days.",
+        "",
+    ]
+
+    # 4 settlement cycle ------------------------------------------------------------------
+    cyc = table(cfg, "eda_by_settlement_cycle")
+    ydisp = pd.DataFrame(
+        {
+            "cycle": cyc["cycle"],
+            "rows": cyc["rows"],
+            "share of trades": cyc["share_of_trades"],
+            "fails": cyc["fails"],
+            "fail rate [95% CI]": _rate_cols(cyc),
+        }
+    )
+    cac = table(cfg, "eda_cycle_by_asset_class")
+    cadisp = pd.DataFrame(
+        {
+            "asset_class": cac["asset_class"],
+            "cycle": cac["cycle"],
+            "rows": cac["rows"],
+            "fails": cac["fails"],
+            "fail rate [95% CI]": _rate_cols(cac),
+        }
+    )
+    d = s.get("t1_vs_t2")
+    cyc_text = "Both T+1 and T+2 trades are needed for the comparison; one of them is missing."
+    if d:
+        wide = cac.pivot(index="asset_class", columns="cycle", values="fail_rate").dropna()
+        n_lower = int((wide["T+1"] < wide["T+2"]).sum()) if {"T+1", "T+2"} <= set(wide) else 0
+        cyc_text = (
+            f"T+1 trades fail at {pct(d['p1'])} and T+2 trades at {pct(d['p0'])} (difference "
+            f"{d['diff']:.4f} [{d['lo']:.4f}, {d['hi']:.4f}], risk ratio {d['risk_ratio']:.2f} "
+            f"[{d['rr_lo']:.2f}, {d['rr_hi']:.2f}]). The T+1 fail rate is the lower one in "
+            f"{n_lower} of the {len(wide)} asset classes that have both cycles. Because the "
+            "cycle mix differs by asset class, a pooled difference mixes the two effects, so the "
+            "later T+1 what-if compares cycles within asset class. The cycle is also not "
+            "randomly assigned: trades on a longer cycle may differ in other ways, so this is an "
+            "association, not the effect of moving a trade to T+1."
+        )
+    out += [
+        "## 4. Settlement cycle",
+        "",
+        "`settlement_lag_bd` is the number of business days from trade date to settle date "
+        "(decisions.md D-011); it is a helper column, never a model input.",
+        "",
+        fig("eda_settlement_cycle", "Fail rate by settlement cycle"),
+        md(ydisp),
+        md(cadisp),
+        "**Finding.** " + cyc_text,
+        "",
+    ]
+
+    # 5 numeric ---------------------------------------------------------------------------
+    num = table(cfg, "eda_numeric_summary")
+
+    def _med_iqr(g: str) -> list[str]:
+        return [
+            f"{m:.4g} [{a:.4g}, {b:.4g}]"
+            for m, a, b in zip(num[f"median_{g}"], num[f"q25_{g}"], num[f"q75_{g}"], strict=True)
+        ]
+
+    ndisp = pd.DataFrame(
+        {
+            "feature": num["feature"],
+            "axis": num["scale"],
+            "unique values": num["n_unique"],
+            "skewness": num["skewness"],
+            "median [IQR] settled": _med_iqr("settled"),
+            "median [IQR] failed": _med_iqr("failed"),
+            "null rate": num["null_rate"],
+        }
+    )
+    logs = [f"`{f}`" for f, sc in s["numeric_scales"].items() if sc == "log(1 + x)"]
+    out += [
+        "## 5. Numeric features by outcome",
+        "",
+        "Each panel shows the share of settled and of failed trades per bin (so the two "
+        "outcomes are comparable despite the 1:35 imbalance). Continuous features use 40 bins "
+        "between the 0.5th and 99.5th percentiles; features with at most "
+        f"{k['discrete_max_levels']} distinct values use one bin per value; non-negative "
+        f"features with skewness above {k['skew_for_log']:g} use a log(1 + x) axis "
+        "(decisions.md D-021). Bin values are in `tables/eda_numeric_histograms.csv`.",
+        "",
+        fig("eda_numeric_by_outcome", "Distributions of the numeric features by outcome"),
+        md(ndisp),
+        "**Finding.** "
+        + (f"Shown on a log(1 + x) axis: {', '.join(logs)}. " if logs else "")
+        + "Effect sizes for these differences (rank-biserial r with CIs) are in the data audit, "
+        "section 3.",
+        "",
+    ]
+
+    # 6 missingness and cardinality -------------------------------------------------------
+    miss = table(cfg, "eda_missing_cardinality")
+    ids = table(cfg, "eda_id_cardinality")
+    null_cols = ["null_train", "null_val_tune", "null_val_cal", "null_test"]
+    with_nulls = miss[miss[null_cols].max(axis=1) > 0]
+    spread = (with_nulls[null_cols].max(axis=1) - with_nulls[null_cols].min(axis=1)).max()
+    out += [
+        "## 6. Missingness and cardinality",
+        "",
+        md(
+            miss.rename(
+                columns={"n_unique_train": "unique values (train)"}
+                | {c: c.replace("null_", "null rate ") for c in null_cols}
+            )
+        ),
+        "Identifier columns (never model inputs): unique values in train and in all splits, and "
+        "how many identifiers of each later split never appear in train, with the share of that "
+        "split's trades they carry.",
+        "",
+        md(
+            ids.rename(
+                columns=lambda c: (
+                    c.replace("unique_", "unique in ")
+                    .replace("all_splits", "all splits")
+                    .replace("trade_share_new_", "share of trades, new in ")
+                    .replace("new_in_", "new in ")
+                )
+            )
+        ),
+        f"**Finding.** {len(with_nulls)} features have nulls"
+        + (
+            f"; their null rates differ across splits by at most {spread:.4f}"
+            if len(with_nulls)
+            else ""
+        )
+        + ". Imputation follows decisions.md D-016.",
+        "",
+    ]
+
+    # 7 segments --------------------------------------------------------------------------
+    seg = table(cfg, "eda_segments")
+    sdisp = pd.DataFrame(
+        {
+            "asset_class": seg["asset_class"],
+            "cpty_type": seg["cpty_type"],
+            "train rows": seg["train_rows"],
+            "train fails": seg["train_fails"],
+            "val_tune fails": seg["val_tune_fails"],
+            "val_cal fails": seg["val_cal_fails"],
+            "fail rate [95% CI] (train + val)": _rate_cols(seg),
+            "thin": seg["thin"],
+        }
+    )
+    thin = s["thin_segments"]
+    out += [
+        "## 7. Segments: asset_class x cpty_type",
+        "",
+        f"A segment is marked **thin** when it has fewer than {k['min_val_cal_fails']} val_cal "
+        "fails: the Phase 8 routing rule needs at least that many to compare models within a "
+        "segment.",
+        "",
+        fig("eda_segments", "Fail rate and fails per segment"),
+        md(sdisp),
+        f"**Finding.** {len(seg)} segments; {len(thin)} thin"
+        + (
+            ": " + ", ".join(f"`{t['asset_class']} x {t['cpty_type']}`" for t in thin) + "."
+            if thin
+            else "."
+        ),
+        "",
+    ]
+
+    # 8 counterparties --------------------------------------------------------------------
+    tpc = table(cfg, "eda_trades_per_counterparty")
+    cold = table(cfg, "eda_cold_start")
+    cs = s["concentration"]
+    colddisp = pd.DataFrame(
+        {
+            "split": cold["split"],
+            "trades": cold["trades"],
+            "cold-start trades": cold["cold_start_trades"],
+            "cold-start share": cold["cold_start_share"],
+            "new counterparties": cold["new_counterparties"],
+            "fail rate cold [95% CI]": ci(cold, "fail_rate_cold", "cold_lo", "cold_hi"),
+            "fail rate warm [95% CI]": ci(cold, "fail_rate_warm", "warm_lo", "warm_hi"),
+        }
+    )
+    test_cold = cold.loc[cold["split"] == "test", "cold_start_share"]
+    out += [
+        "## 8. Counterparties",
+        "",
+        fig("eda_counterparties", "Trades per counterparty and fail concentration"),
+        "Trades per counterparty over all splits (no labels needed):",
+        "",
+        md(tpc),
+        f"**Fail concentration (train + validation).** Ranking the {cs['counterparties']:,} "
+        f"counterparties by their number of fails, the top {100 * cs['top_share']:.0f}% "
+        f"({cs['top_n']:,}) account for {pct(cs['share_of_fails'])} of fails and "
+        f"{pct(cs['share_of_trades'])} of trades; their fail rate is {pct(cs['fail_rate_top'])} "
+        f"vs {pct(cs['fail_rate_rest'])} for the rest.",
+        "",
+        "**Cold start.** Trades whose `cpty_id` never appears in train. Fail rates are shown for "
+        "the validation splits only; test labels are not used before the final evaluation.",
+        "",
+        md(colddisp),
+        "**Finding.** "
+        + (
+            f"{pct(float(test_cold.iloc[0]))} of test trades are with counterparties unseen in "
+            "train; Phase 8 flags these trades as `cold_start`."
+            if len(test_cold)
+            else ""
+        ),
+        "",
+    ]
+
+    # 9 notional --------------------------------------------------------------------------
+    nt = table(cfg, "eda_notional_by_asset_class")
+    out += [
+        "## 9. Notional by asset class",
+        "",
+        "Notional is described here only; it is never a model input (rule 1).",
+        "",
+        fig("eda_notional_by_asset_class", "Notional by asset class"),
+        md(nt),
+    ]
+
+    # 10 realism --------------------------------------------------------------------------
+    real = table(cfg, "eda_realism_check").fillna("")
+    out += [
+        "## 10. Realism check (template for the student)",
+        "",
+        'The synthetic-side values come from train + validation. **The columns "public '
+        'statistic" and "source" are intentionally empty:** fill them in from published '
+        "sources (for example ESMA, ECB, DTCC, SEC or NY Fed material) and cite each one. The "
+        "pipeline never enters an external number (rule 6). Public figures often count fails "
+        "by value or by settlement instruction, for other markets and periods, so note any "
+        "difference in definition next to the number.",
+        "",
+        md(real),
+    ]
+    path = cfg.reports_dir / "02_eda.md"
+    write_text(path, "\n".join(out))
+    log.info("Wrote %s", path)
+    return path
+
+
+# --------------------------------------------------------------------------------------
 # registry used by `cli report`
 # --------------------------------------------------------------------------------------
 REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = [
@@ -591,6 +977,7 @@ REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = 
         build_audit_report,
         lambda cfg: cfg.outputs_dir / "audit" / "audit_summary.json",
     ),
+    ("02_eda.md", build_eda_report, lambda cfg: cfg.outputs_dir / "eda" / "eda_summary.json"),
 ]
 
 

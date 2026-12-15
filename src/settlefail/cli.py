@@ -149,6 +149,26 @@ def audit(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         run.log_metrics(**{k: v for k, v in summary.items() if k.endswith("flags")})
 
 
+@app.command("eda")
+def eda(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 3: exploratory data analysis -> reports/02_eda.md."""
+    cfg = _init(config)
+    from settlefail.data.load import SPLITS, split_path
+    from settlefail.eda.eda import run_eda
+    from settlefail.evaluation.report import build_eda_report
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "eda") as run:
+        run.add_inputs(*(split_path(cfg, s) for s in SPLITS))
+        summary = run_eda(cfg)
+        run.add_outputs(build_eda_report(cfg))
+        run.log_metrics(
+            fail_rate_train_val=summary["overall"]["fail_rate"],
+            thin_segments=len(summary["thin_segments"]),
+            top10_share_of_fails=summary["concentration"]["share_of_fails"],
+        )
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""

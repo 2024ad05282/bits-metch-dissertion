@@ -220,3 +220,25 @@ the methodology chapter of the dissertation.
   about 20 distinct values and its PSI against train is large even between train months. The
   0.2 rule alone flags it in every period without saying whether the later periods are unusual.
   The within-train range gives that context.
+
+### D-021 · 2026-12-15 · Phase 3 · EDA conventions
+- **Decision:**
+  - Label-based views pool train, val_tune and val_cal (the spec's "train + validation");
+    test rows are loaded without label columns and appear only in unlabelled views (daily
+    volume, trades per counterparty, cold start, null rates, cardinalities).
+  - Rates carry Wilson 95% CIs, and the report says that these treat trades as independent.
+  - Volatility buckets are quintiles of the per-day `market_volatility_level` over train days
+    (the feature is constant within a trade date), applied unchanged to validation days.
+  - Numeric distributions: features with at most 15 distinct values get one bin per value;
+    non-negative features with skewness above 2 are drawn on a log(1 + x) axis; continuous
+    histograms cover the 0.5th–99.5th percentiles in 40 bins. Shares are per outcome group,
+    so settled and failed trades can be compared despite the imbalance.
+  - Fail concentration ranks counterparties by their number of fails in train + validation
+    (ties broken by trade count) and reports the top 10% (rounded up).
+  - A segment (`asset_class × cpty_type`) is marked thin when it has fewer than 30 val_cal
+    fails, the minimum the Phase 8 routing rule needs to compare models within a segment.
+- **Alternatives:** Day-blocked bootstrap CIs already in the EDA (planned for Phase 9
+  evaluation instead); volatility quintiles over trades rather than days (busy days would count
+  more); a fixed minimum number of rows or train fails for "thin".
+- **Reason:** Rules 3–5 (no test labels before the freeze); readable figures; thresholds taken
+  from the spec where it gives one (top 10%, 30 val_cal fails).

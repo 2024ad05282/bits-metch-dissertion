@@ -121,14 +121,22 @@ def hbar_ci(
     ax.grid(axis="y", visible=False)
 
 
-def plain_log_axis(ax, axis: str = "x", subs: tuple[float, ...] = (1.0,)) -> None:
+def plain_log_axis(ax, axis: str = "x", subs: tuple[float, ...] = (1.0,), formatter=None) -> None:
     """Log scale with plain-number tick labels (0.001, 0.01 ... or 1, 2, 5, 10) instead of
-    powers of ten; ``subs`` picks the labelled multiples within each decade."""
+    powers of ten; ``subs`` picks the labelled multiples within each decade and ``formatter``
+    (value -> text) replaces the default ``{:g}`` labels, e.g. ``compact_number`` for 1k, 2m."""
     ax.set_xscale("log") if axis == "x" else ax.set_yscale("log")
     target = ax.xaxis if axis == "x" else ax.yaxis
     target.set_major_locator(LogLocator(base=10, subs=subs))
-    target.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    fmt = formatter or (lambda v: f"{v:g}")
+    target.set_major_formatter(FuncFormatter(lambda v, _: fmt(v)))
     target.set_minor_formatter(NullFormatter())
+
+
+def add_headroom(ax, n_rows: int, extra: float = 0.9) -> None:
+    """Free space above the first bar of a horizontal bar chart (inverted y axis), so the label
+    of a reference line drawn at the top never overlaps a bar."""
+    ax.set_ylim(n_rows - 0.5, -0.5 - extra)
 
 
 def reference_line(ax, value: float, label: str, axis: str = "x") -> None:
@@ -160,15 +168,24 @@ def reference_line(ax, value: float, label: str, axis: str = "x") -> None:
 
 
 def grouped_hbars(
-    ax, labels: Sequence[str], series: dict[str, Sequence[float]], colors: dict[str, str]
+    ax,
+    labels: Sequence[str],
+    series: dict[str, Sequence[float]],
+    colors: dict[str, str],
+    errors: dict[str, tuple[Sequence[float], Sequence[float]]] | None = None,
+    legend: bool = True,
 ) -> None:
-    """Grouped horizontal bars: one colour per series (fixed per entity), legend below."""
+    """Grouped horizontal bars: one colour per series (fixed per entity), legend above.
+
+    ``errors`` maps a series name to its (lower, upper) CI bounds, drawn as thin whiskers.
+    """
     n = len(series)
     y = np.arange(len(labels))
     h = 0.8 / n
     for i, (name, vals) in enumerate(series.items()):
+        yy = y + (i - (n - 1) / 2) * h
         ax.barh(
-            y + (i - (n - 1) / 2) * h,
+            yy,
             vals,
             height=h * 0.92,
             color=colors[name],
@@ -176,10 +193,49 @@ def grouped_hbars(
             edgecolor="white",
             linewidth=0.5,
         )
+        if errors is not None and name in errors:
+            v = np.asarray(vals, dtype=float)
+            lo, hi = (np.asarray(b, dtype=float) for b in errors[name])
+            err = np.clip(np.vstack([v - lo, hi - v]), 0, None)
+            ax.errorbar(v, yy, xerr=err, fmt="none", ecolor=INK, elinewidth=0.8, capsize=1.5)
     ax.set_yticks(y, labels)
     ax.invert_yaxis()
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=n, frameon=False)
+    if legend:
+        ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=n, frameon=False)
+
+
+def stacked_hbars(
+    ax, labels: Sequence[str], shares: dict[str, Sequence[float]], colors: dict[str, str]
+) -> None:
+    """100% stacked horizontal bars (part-to-whole), segments separated by a white gap."""
+    y = np.arange(len(labels))
+    left = np.zeros(len(labels))
+    for name, vals in shares.items():
+        v = np.nan_to_num(np.asarray(vals, dtype=float))
+        ax.barh(
+            y,
+            v,
+            left=left,
+            height=0.62,
+            color=colors[name],
+            label=name,
+            edgecolor="white",
+            linewidth=1,
+        )
+        left += v
+    ax.set_yticks(y, labels)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1)
+    ax.grid(axis="y", visible=False)
+
+
+def compact_number(value: float, _pos=None) -> str:
+    """Compact tick label for amounts and counts: 1k, 2.5m, 1bn."""
+    for div, suffix in ((1e9, "bn"), (1e6, "m"), (1e3, "k")):
+        if abs(value) >= div:
+            return f"{value / div:g}{suffix}"
+    return f"{value:g}"
 
 
 def heatmap(
