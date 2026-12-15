@@ -306,3 +306,41 @@ the methodology chapter of the dissertation.
 - **Reason:** The mid-semester review needs a readable validation report. One growing report
   avoids two documents with overlapping numbers. Score files without labels keep the Stage 2
   contract clean (labels are a separate, evaluation-only file).
+
+### D-025 · 2026-12-15 · Phase 5 · Reason-model protocol and outputs
+- **Decision:**
+  - Inputs and data:
+    - Both reason models use the Phase 4 preprocessor, which is fitted on all train rows
+      (train only, rule 3).
+    - Training uses the failed trades of the train months.
+  - Tuning:
+    - Logistic regression also has its C tuned, on the Phase 4 grid, by val_tune log loss.
+      The spec names no tuning for it; this keeps it a fair baseline.
+    - XGBoost uses the Phase 4 tree search space without `scale_pos_weight`, with balanced
+      sample weights.
+    - Validation log loss is unweighted (the natural reason mix of the failed trades).
+  - Model selection: the model with the lower val_tune log loss provides `p_reason_*`. Both
+    models' probabilities are also saved, as `p_reason_<class>_lr` and `p_reason_<class>_xgb`.
+  - Evaluation on val_cal failed trades:
+    - macro-F1 (unweighted mean of per-class F1; a class neither present nor predicted
+      scores 0);
+    - log loss;
+    - top-label ECE, in 15 equal-mass bins of the highest class probability;
+    - McNemar's test: exact binomial below 25 discordant pairs, otherwise chi-square with
+      continuity correction;
+    - day-blocked bootstrap CIs, as in D-022.
+  - Outputs and the joint probability:
+    - P(reason | fail) is written for every trade of val_cal and of test, as the spec asks.
+      Test rows are loaded with `labels=False` and scored from features only; no test
+      metric is computed (rule 4).
+    - The joint probability P(fail) × P(reason | fail) is written in Phase 6, once P(fail) is
+      calibrated, instead of from raw Phase 4 scores.
+- **Alternatives:**
+  - Weight the validation log loss by class.
+  - Select the reason model on val_cal.
+  - Compute the joint probability from raw P(fail) in Phase 5.
+- **Reason:**
+  - Stage 2 uses these numbers as probabilities, so they are judged on the natural mix.
+  - Model choices stay on val_tune (D-003).
+  - A product with an uncalibrated P(fail) is not a probability; Phase 6 is the first point
+    at which the joint is meaningful.

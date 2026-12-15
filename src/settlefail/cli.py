@@ -195,6 +195,26 @@ def train_baselines(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         )
 
 
+@app.command("train-reason")
+def train_reason(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 5: reason model P(reason | fail) -> reports/04_reason_model.md."""
+    cfg = _init(config)
+    from settlefail.data.load import split_path
+    from settlefail.evaluation.report import build_reason_report
+    from settlefail.models.reason import run_reason
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "train-reason") as run:
+        run.add_inputs(*(split_path(cfg, s) for s in ("train", "val_tune", "val_cal", "test")))
+        summary = run_reason(cfg)
+        run.add_outputs(
+            cfg.models_dir / "reason_logreg.joblib",
+            cfg.models_dir / "reason_xgb.ubj",
+            build_reason_report(cfg),
+        )
+        run.log_metrics(selected=summary["selected"], mcnemar_p=summary["mcnemar"]["p"])
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""

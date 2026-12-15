@@ -1,0 +1,12 @@
+C,val_tune_log_loss,val_tune_macro_f1,n_iter,converged,fit_seconds,selected
+0.001,0.8599,0.6752,29,True,0.2368,False
+0.003,0.8419,0.6739,44,True,0.3442,False
+0.01,0.837,0.6744,65,True,0.536,False
+0.03,0.8362,0.673,84,True,0.6742,False
+0.1,0.8361,0.6737,68,True,0.5363,False
+0.3,0.8361,0.6743,66,True,0.5757,False
+1.0,0.8361,0.6741,59,True,0.464,True
+3.0,0.8361,0.6743,63,True,0.4805,False
+10.0,0.8361,0.6741,64,True,0.5215,False
+30.0,0.8361,0.6743,66,True,0.5417,False
+100.0,0.8361,0.6745,62,True,0.4747,False

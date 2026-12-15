@@ -10,7 +10,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 2 | Data audit (D1) | [x] | [x] | [x] |
 | 3 | EDA | [x] | [x] | [x] |
 | 4 | Preprocessing and binary baselines | [x] | [x] | [x] |
-| 5 | Reason model | [ ] | [ ] | [ ] |
+| 5 | Reason model | [x] | [x] | [x] |
 | 6 | Calibration and explanations | [ ] | [ ] | [ ] |
 | 7 | TabPFN through the API, context selection | [ ] | [ ] | [ ] |
 | 8 | Segment routing | [ ] | [ ] | [ ] |
@@ -50,3 +50,11 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   [0.1908, 0.2103] for logistic regression, 0.0231 for no skill; difference 0.0436 [0.0381,
   0.0490], Holm p = 0.008. Daily top-1% capture 18.8% vs 16.2%. Metric code unit-tested against
   scikit-learn. Decisions D-022 to D-024. 82 tests passing.
+- 2026-12-15 · Phase 5 done: `train-reason` command and `reports/04_reason_model.md` (full data,
+  validation only). Trained on the 57,150 failed train trades with the Phase 4 preprocessor.
+  Selected by val_tune log loss: XGBoost `multi:softprob` (30 TPE trials, 0.7621) over
+  multinomial logistic regression (0.8361). On the 5,342 failed val_cal trades: macro-F1 0.6940
+  [0.6831, 0.7050] vs 0.6773 [0.6669, 0.6877] and 0.1220 for the prior; log loss 0.7535 vs
+  0.8305; McNemar p = 0.00014. `ssi_problem` is the easiest class (F1 0.81), `other` the hardest
+  (0.60). P(reason) is written for every val_cal and test trade from features only. Decision
+  D-025. 88 tests passing.

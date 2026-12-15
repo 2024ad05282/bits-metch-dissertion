@@ -43,6 +43,7 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `audit` | Phase 2: data audit, writes `01_data_audit.md` with its tables and figures |
 | `eda` | Phase 3: exploratory analysis, writes `02_eda.md` with its tables and figures |
 | `train-baselines` | Phase 4: logistic regression and tuned XGBoost, writes `03_stage1_results.md` |
+| `train-reason` | Phase 5: reason model P(reason \| fail), writes `04_reason_model.md` |
 | `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).
@@ -60,6 +61,7 @@ committed; dev-mode reports go to `reports/dev/`, which is git-ignored (D-004).
 | `reports/01_data_audit.md` (D1) | 2 | generated (full data) |
 | `reports/02_eda.md` (includes the realism-check template to fill in) | 3 | generated (full data) |
 | `reports/03_stage1_results.md` (validation results so far) | 4 | generated (full data) |
+| `reports/04_reason_model.md` | 5 | generated (full data) |
 
 ## Repository layout
 

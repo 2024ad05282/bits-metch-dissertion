@@ -1326,6 +1326,177 @@ REASON_METRICS = {
 }
 
 
+def build_reason_report(cfg: Config) -> Path:
+    s = read_json(cfg.outputs_dir / "reason" / "reason_summary.json")
+    classes, rows, vc = s["classes"], s["failed_rows"], s["val_cal"]
+    out: list[str] = [
+        header(
+            cfg,
+            "Reason model: P(reason | fail)",
+            "train-reason",
+            "**Validation results only** (val_cal failed trades). Both models are trained on the "
+            "failed trades of the train months; val_tune failed trades are used for tuning and "
+            "model selection.",
+        )
+    ]
+    shares = pd.DataFrame(
+        {"class": classes, "train share": [pct(s["train_class_shares"][c]) for c in classes]}
+    )
+    out += [
+        "## 1. Setup",
+        "",
+        f"- Failed trades: train {rows['train']:,}, val_tune {rows['val_tune']:,}, val_cal "
+        f"{rows['val_cal']:,}. Target: `fail_reason` with the classes "
+        f"{', '.join(f'`{c}`' for c in classes)}.",
+        "- Inputs: the 20 features through the Phase 4 preprocessor (fitted on train).",
+        f"- **Logistic regression:** multinomial, L2, balanced class weights; C = {s['lr_C']:g} "
+        "chosen by val_tune log loss.",
+        f"- **XGBoost:** `multi:softprob` with balanced sample weights, seeded Optuna TPE search "
+        f"({s['xgb']['n_trials']} trials, the Phase 4 tree space) on `{s['xgb']['device']}`, early "
+        "stopping on val_tune multi-class log loss; the objective is val_tune log loss.",
+        "- Validation log loss is unweighted (the natural reason mix), because the "
+        "probabilities are used as probabilities by Stage 2.",
+        f"- **Selected model for `p_reason_*`:** {REASON_MODEL_NAMES[s['selected']]} (lower "
+        "val_tune log loss: "
+        + ", ".join(f"{REASON_MODEL_NAMES[m]} {v:.4f}" for m, v in s["val_tune_log_loss"].items())
+        + ").",
+        f"- CIs: day-blocked bootstrap over the val_cal failed trades (B = {vc['bootstrap_B']}, "
+        f"{vc['days']} settlement days in {vc['months']} months), percentile intervals.",
+        "",
+        md(shares),
+    ]
+
+    lr_hist = table(cfg, "reason_lr_tuning")
+    trials = table(cfg, "reason_xgb_trials")
+    params = [
+        "max_depth",
+        "learning_rate",
+        "min_child_weight",
+        "subsample",
+        "colsample_bytree",
+        "reg_lambda",
+        "reg_alpha",
+        "gamma",
+        "n_rounds",
+    ]
+    xg = s["xgb"]
+    out += [
+        "## 2. Tuning on val_tune failed trades",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "C": [f"{c:g}" for c in lr_hist["C"]],
+                    "val_tune log loss": lr_hist["val_tune_log_loss"],
+                    "val_tune macro-F1": lr_hist["val_tune_macro_f1"],
+                    "converged": lr_hist["converged"].map({True: "yes", False: "no"}),
+                    "selected": lr_hist["selected"].map({True: "yes", False: ""}),
+                }
+            )
+        ),
+        md(
+            pd.DataFrame(
+                {
+                    "XGBoost parameter": params,
+                    "value": [
+                        f"{xg[p]:.4g}" if isinstance(xg[p], float) else str(xg[p]) for p in params
+                    ],
+                }
+            )
+        ),
+        f"XGBoost: best val_tune log loss {xg['val_tune_log_loss']:.4f}; across "
+        f"{len(trials)} trials it ranged from {trials['val_tune_log_loss'].min():.4f} to "
+        f"{trials['val_tune_log_loss'].max():.4f} (all trials in "
+        "`tables/reason_xgb_trials.csv`).",
+        "",
+    ]
+
+    metrics = table(cfg, "reason_val_cal_metrics")
+    grid = pd.DataFrame(
+        {
+            "model": [REASON_MODEL_NAMES[m] for m in ("prior", "lr", "xgb")],
+            **{
+                name: [
+                    fmt_ci(
+                        *metrics.query("model == @m and metric == @key")[
+                            ["estimate", "lo", "hi"]
+                        ].iloc[0]
+                    )
+                    for m in ("prior", "lr", "xgb")
+                ]
+                for key, name in REASON_METRICS.items()
+            },
+        }
+    )
+    pc = table(cfg, "reason_val_cal_per_class")
+    pdisp = pd.DataFrame(
+        {
+            "model": [REASON_MODEL_NAMES[m] for m in pc["model"]],
+            "class": pc["class"],
+            "support": pc["support"],
+            "predicted": pc["predicted"],
+            "precision [95% CI]": ci(pc, "precision", "precision_lo", "precision_hi"),
+            "recall [95% CI]": ci(pc, "recall", "recall_lo", "recall_hi"),
+            "F1 [95% CI]": ci(pc, "f1", "f1_lo", "f1_hi"),
+        }
+    )
+    conf = table(cfg, "reason_val_cal_confusion")
+    conf_disp = conf.assign(model=[REASON_MODEL_NAMES[m] for m in conf["model"]])
+    diffs = table(cfg, "reason_val_cal_differences")
+    ddisp = pd.DataFrame(
+        {
+            "metric": [REASON_METRICS[m] for m in diffs["metric"]],
+            "XGBoost - logistic regression [95% CI]": ci(diffs, "diff_xgb_minus_lr", "lo", "hi"),
+        }
+    )
+    mc = s["mcnemar"]
+    out += [
+        "## 3. Results on val_cal failed trades",
+        "",
+        "The prior row predicts the train reason shares for every trade (its macro-F1 comes "
+        "from always predicting the most common train class). ECE is biased upward in small "
+        "samples, so its bootstrap interval can lie above the point estimate.",
+        "",
+        md(grid),
+        md(pdisp),
+        fig("reason_f1_per_class", "Reason model: F1 per class on val_cal, 95% CIs"),
+        fig("reason_confusion", "Reason model: confusion matrices on val_cal (row shares)"),
+        md(conf_disp),
+        fig("reason_reliability", "Reason model: top-label reliability on val_cal"),
+        "### Paired comparison",
+        "",
+        md(ddisp),
+        f"McNemar's test on per-trade correctness ({'exact binomial' if mc['exact'] else 'chi-square with continuity correction'}): "
+        f"XGBoost right and logistic regression wrong on {mc['a_only']:,} trades, the reverse "
+        f"on {mc['b_only']:,}; p = {mc['p']:.3g}. Differences use paired day-blocked bootstrap "
+        "replicates.",
+        "",
+        "## 4. Outputs",
+        "",
+        "- `outputs/scores/reason_val_cal.parquet` and `reason_test.parquet`: `trade_id`, "
+        "`p_reason_<class>` (selected model; each row sums to 1) and the per-model columns "
+        "`p_reason_<class>_lr`, `p_reason_<class>_xgb`, for **every** trade (not only failed "
+        "ones). Test rows are scored from features only; no test label is read.",
+        "- The joint probability P(fail) x P(reason | fail) is written in Phase 6, with the "
+        "calibrated P(fail) (decisions.md D-025).",
+        "",
+        "## 5. Compute",
+        "",
+        f"Tuning time: logistic regression {s['compute']['lr_tuning_seconds']:.1f} s, XGBoost "
+        f"{s['compute']['xgb_tuning_seconds']:.1f} s. Scoring (preprocessing + prediction, CPU): "
+        + ", ".join(
+            f"{REASON_MODEL_NAMES[m]} {v:.2f} ms per 1,000 trades"
+            for m, v in s["compute"]["score_ms_per_1000"].items()
+        )
+        + ".",
+        "",
+    ]
+    return write_text(cfg.reports_dir / "04_reason_model.md", "\n".join(out))
+
+
+# --------------------------------------------------------------------------------------
+# 05 calibration and explanations
+# --------------------------------------------------------------------------------------
 REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = [
     (
         "01_data_audit.md",
@@ -1337,6 +1508,11 @@ REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = 
         "03_stage1_results.md",
         build_results_report,
         lambda cfg: cfg.outputs_dir / "baselines" / "baselines_summary.json",
+    ),
+    (
+        "04_reason_model.md",
+        build_reason_report,
+        lambda cfg: cfg.outputs_dir / "reason" / "reason_summary.json",
     ),
 ]
 
