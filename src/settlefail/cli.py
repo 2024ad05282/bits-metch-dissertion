@@ -215,6 +215,42 @@ def train_reason(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         run.log_metrics(selected=summary["selected"], mcnemar_p=summary["mcnemar"]["p"])
 
 
+@app.command("calibrate")
+def calibrate(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 6: Platt vs isotonic calibration on val_cal (day-blocked cross-fitting)."""
+    cfg = _init(config)
+    from settlefail.data.load import split_path
+    from settlefail.evaluation.report import build_calibration_report
+    from settlefail.models.baselines import score_path
+    from settlefail.models.phase6 import calibrated_path, run_calibration
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "calibrate") as run:
+        run.add_inputs(split_path(cfg, "val_cal"), score_path(cfg, "val_cal"))
+        summary = run_calibration(cfg)
+        run.add_outputs(calibrated_path(cfg), build_calibration_report(cfg))
+        run.log_metrics(selected=summary["selected"])
+
+
+@app.command("explain")
+def explain(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 6: TreeSHAP top-3 features per trade for val_cal and test (features only)."""
+    cfg = _init(config)
+    from settlefail.data.load import split_path
+    from settlefail.evaluation.report import build_calibration_report
+    from settlefail.models.phase6 import run_explain, shap_path
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "explain") as run:
+        run.add_inputs(split_path(cfg, "val_cal"), split_path(cfg, "test"))
+        summary = run_explain(cfg)
+        outputs = [shap_path(cfg, s) for s in ("val_cal", "test")]
+        if (cfg.outputs_dir / "calibration" / "calibration_summary.json").exists():
+            outputs.append(build_calibration_report(cfg))
+        run.add_outputs(*outputs)
+        run.log_metrics(max_additivity_error=summary["max_additivity_error"])
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""

@@ -44,6 +44,8 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `eda` | Phase 3: exploratory analysis, writes `02_eda.md` with its tables and figures |
 | `train-baselines` | Phase 4: logistic regression and tuned XGBoost, writes `03_stage1_results.md` |
 | `train-reason` | Phase 5: reason model P(reason \| fail), writes `04_reason_model.md` |
+| `calibrate` | Phase 6: Platt vs isotonic on val_cal (day-blocked cross-fitting), thresholds, writes `05_calibration.md` |
+| `explain` | Phase 6: XGBoost TreeSHAP, top-3 features per trade, adds section 4 to `05_calibration.md` |
 | `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).
@@ -62,6 +64,7 @@ committed; dev-mode reports go to `reports/dev/`, which is git-ignored (D-004).
 | `reports/02_eda.md` (includes the realism-check template to fill in) | 3 | generated (full data) |
 | `reports/03_stage1_results.md` (validation results so far) | 4 | generated (full data) |
 | `reports/04_reason_model.md` | 5 | generated (full data) |
+| `reports/05_calibration.md` | 6 | generated (full data) |
 
 ## Repository layout
 

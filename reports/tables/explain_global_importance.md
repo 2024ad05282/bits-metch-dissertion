@@ -1,0 +1,22 @@
+| feature | mean_abs_shap | mean_shap | share_top1 |
+|---|---|---|---|
+| ssi_match_status | 0.4880 | -0.2103 | 0.2596 |
+| cpty_fail_rate_30d | 0.4158 | -0.2503 | 0.3603 |
+| obligation_coverage_ratio | 0.3264 | -0.1250 | 0.0646 |
+| hours_to_confirmation | 0.3015 | -0.1058 | 0.1237 |
+| security_fail_rate_30d | 0.2582 | -0.1208 | 0.0543 |
+| is_cross_border | 0.1985 | -0.0453 | 0.0000 |
+| instruction_hour_bucket | 0.1977 | -0.0369 | 0.0309 |
+| amendment_count | 0.1640 | -0.0294 | 0.0132 |
+| allocation_delay_hrs | 0.1344 | -0.0219 | 0.0216 |
+| chain_depth | 0.1310 | -0.0114 | 0.0176 |
+| asset_class | 0.1294 | -0.0184 | 0.0010 |
+| notional_vs_cpty_median | 0.1287 | -0.0111 | 0.0114 |
+| ssi_age_days | 0.0957 | -0.0006 | 0.0082 |
+| cpty_type | 0.0948 | -0.0348 | 0.0000 |
+| corporate_action_in_window | 0.0874 | -0.0174 | 0.0329 |
+| market_volatility_level | 0.0659 | -0.0599 | 0.0000 |
+| holiday_in_settlement_window | 0.0479 | -0.0163 | 0.0003 |
+| abs_price_deviation_bps | 0.0246 | -0.0031 | 0.0000 |
+| pair_history_trades_90d | 0.0217 | -0.0072 | 0.0005 |
+| is_period_end | 0.0214 | -0.0067 | 0.0000 |

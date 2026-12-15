@@ -1497,6 +1497,165 @@ def build_reason_report(cfg: Config) -> Path:
 # --------------------------------------------------------------------------------------
 # 05 calibration and explanations
 # --------------------------------------------------------------------------------------
+def build_calibration_report(cfg: Config) -> Path:
+    s = read_json(cfg.outputs_dir / "calibration" / "calibration_summary.json")
+    out: list[str] = [
+        header(
+            cfg,
+            "Calibration and explanations",
+            "calibrate",
+            "**Validation results only** (val_cal). Calibrators are fitted on val_cal; the "
+            "scores below are out-of-fold, so no trade is scored by a calibrator that saw it.",
+        )
+    ]
+    sel = pd.DataFrame(table(cfg, "calibration_selection"))
+    out += [
+        "## 1. Method",
+        "",
+        "- Raw scores: the Phase 4 models (logistic regression with balanced class weights; "
+        "XGBoost with the selected `scale_pos_weight`).",
+        "- Calibrators: **Platt** (a logistic fit on the logit of the raw score) and "
+        "**isotonic** regression.",
+        f"- **{s['folds']}-fold day-blocked cross-fitting** on val_cal ({s['rows']:,} trades, "
+        f"{s['days']} settlement days): {s['fold_assignment']}. Each fold is calibrated by a "
+        "calibrator fitted on the other folds, which gives honest out-of-fold (OOF) scores for "
+        "tuning Stage 2.",
+        "- The method with the lower OOF Brier score is selected and **refit on all of "
+        "val_cal**; that refit (`models/calibrators.joblib`) is what will be applied to test.",
+        "- ECE uses 15 equal-mass bins (primary) and 15 equal-width bins (secondary): most "
+        "probabilities are near 0, so equal-width bins put almost every trade in the first bin.",
+        f"- CIs: the same day-blocked bootstrap as Phase 4 (B = {s['bootstrap_B']}), so the "
+        "raw and calibrated rows are paired.",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "model": [MODEL_NAMES.get(m, m) for m in sel["model"]],
+                    "method": sel["method"],
+                    "OOF Brier (6 decimals)": sel["oof_brier"].map(lambda v: f"{v:.6f}"),
+                    "selected": sel["selected"].map({True: "yes", False: ""}),
+                }
+            )
+        ),
+    ]
+    metrics = table(cfg, "calibration_val_cal_metrics")
+    variants = list(dict.fromkeys(metrics["model"]))
+    names = ["brier", "ece_mass", "ece_width", "pr_auc", "roc_auc"]
+
+    def label(v: str) -> str:
+        m, _, kind = v.partition("_")
+        return f"{MODEL_NAMES.get(m, m)}: {'raw' if kind == 'raw' else kind + ' (OOF)'}"
+
+    grid = _metric_grid(metrics, variants, names)
+    grid["model"] = [label(v) for v in variants]
+    out += [
+        "## 2. Before and after calibration",
+        "",
+        md(grid),
+        fig("calibration_reliability", "Reliability on val_cal before and after calibration"),
+        "Cross-fitted calibration applies a slightly different calibrator to each fold, so "
+        "the OOF scores do not keep the raw ranking exactly; PR-AUC and ROC-AUC can therefore "
+        "move a little. ECE is biased upward in small samples, so its bootstrap interval can lie "
+        "above the point estimate. Bins whose mean prediction or fail rate is below 0.1% are left "
+        "out of the log-scale reliability plot "
+        "(all points are in `tables/calibration_reliability.csv`).",
+        "",
+    ]
+    thr = table(cfg, "calibration_val_cal_thresholds")
+    out += [
+        "## 3. Thresholds for test (chosen on calibrated val_cal scores)",
+        "",
+        "These thresholds are chosen on the OOF calibrated val_cal scores and will be applied "
+        "unchanged to the calibrated test scores (Phase 9). The metrics shown here are "
+        "in-sample, so **optimistic**.",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "model": [MODEL_NAMES.get(m, m) for m in thr["model"]],
+                    "rule": thr["rule"],
+                    "threshold": [
+                        f"{t:.4f}" if np.isfinite(t) else "none reaches precision 0.5"
+                        for t in thr["threshold"]
+                    ],
+                    "precision [95% CI]": ci(thr, "precision", "precision_lo", "precision_hi"),
+                    "recall [95% CI]": ci(thr, "recall", "recall_lo", "recall_hi"),
+                    "F1 [95% CI]": ci(thr, "f1", "f1_lo", "f1_hi"),
+                    "balanced accuracy": thr["balanced_accuracy"],
+                }
+            )
+        ),
+    ]
+    if s.get("joint_model"):
+        out += [
+            f"The joint probabilities `p_joint_<class>` = calibrated P(fail) of "
+            f"{MODEL_NAMES[s['joint_model']]} x P(reason | fail) are in "
+            "`outputs/scores/calibrated_val_cal.parquet` (decisions.md D-025).",
+            "",
+        ]
+
+    ex_summary = cfg.outputs_dir / "explain" / "explain_summary.json"
+    out += ["## 4. Explanations (XGBoost, TreeSHAP)", ""]
+    if not ex_summary.exists():
+        out += ["Not computed yet: run the `explain` command.", ""]
+    else:
+        e = read_json(ex_summary)
+        imp = table(cfg, "explain_global_importance")
+        ex = table(cfg, "explain_examples")
+        exd = pd.DataFrame(
+            {
+                "trade_id": ex["trade_id"],
+                "raw P(fail)": ex["p_fail_xgb_raw"],
+                **{
+                    f"top {r}": [
+                        f"{f} = {v} ({c:+.3f})"
+                        for f, v, c in zip(
+                            ex[f"shap_top{r}_feature"],
+                            ex[f"shap_top{r}_value"],
+                            ex[f"shap_top{r}_contrib"],
+                            strict=True,
+                        )
+                    ]
+                    for r in range(1, e["top_n"] + 1)
+                },
+            }
+        )
+        out += [
+            "Per-trade contributions come from `booster.predict(..., pred_contribs=True)` "
+            f"(exact TreeSHAP, on `{e['device']}`), in {e['units']}. One-hot columns are summed "
+            "back to their original feature, so each trade has one contribution per feature. "
+            "Contributions plus the bias add up to the model's raw margin (largest error: "
+            + ", ".join(f"{k} {v:.1e}" for k, v in e["max_additivity_error"].items())
+            + "). The top "
+            f"{e['top_n']} features per trade (name, value, signed contribution) are saved for "
+            "val_cal and test (`outputs/scores/shap_{val_cal,test}.parquet`; full matrices in "
+            "`shap_full_*.parquet`). Test rows are explained from features only.",
+            "",
+            fig("explain_global_importance", "XGBoost global importance: mean |SHAP| on val_cal"),
+            md(
+                pd.DataFrame(
+                    {
+                        "feature": imp["feature"],
+                        "mean |SHAP|": imp["mean_abs_shap"],
+                        "mean SHAP": imp["mean_shap"],
+                        "share of trades where it is the top feature": imp["share_top1"].map(pct),
+                    }
+                )
+            ),
+            fig(
+                "explain_beeswarm",
+                f"Per-trade SHAP values on a uniform sample of {e['beeswarm_rows']:,} val_cal trades",
+            ),
+            "### Worked examples: the five highest-risk val_cal trades",
+            "",
+            md(exd),
+            "SHAP values describe how the model uses a feature, not a causal effect of the "
+            "feature on settlement.",
+            "",
+        ]
+    return write_text(cfg.reports_dir / "05_calibration.md", "\n".join(out))
+
+
 REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = [
     (
         "01_data_audit.md",
@@ -1513,6 +1672,11 @@ REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = 
         "04_reason_model.md",
         build_reason_report,
         lambda cfg: cfg.outputs_dir / "reason" / "reason_summary.json",
+    ),
+    (
+        "05_calibration.md",
+        build_calibration_report,
+        lambda cfg: cfg.outputs_dir / "calibration" / "calibration_summary.json",
     ),
 ]
 

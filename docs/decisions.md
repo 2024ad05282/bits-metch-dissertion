@@ -344,3 +344,33 @@ the methodology chapter of the dissertation.
   - Model choices stay on val_tune (D-003).
   - A product with an uncalibrated P(fail) is not a probability; Phase 6 is the first point
     at which the joint is meaningful.
+
+### D-026 · 2026-12-15 · Phase 6 · Calibration and explanation details
+- **Decision:**
+  - Platt scaling is a two-parameter logistic fit on the logit of the raw score, by maximum
+    likelihood. Isotonic outputs are kept within [1e-6, 1 − 1e-6], so no trade gets a
+    probability of exactly 0 or 1.
+  - Cross-fitting folds: val_cal settlement days are shuffled with the project seed and dealt
+    into 5 folds, so whole days stay together and the folds have equal numbers of days. The
+    method with the lower out-of-fold Brier score is selected per model, then refit on all of
+    val_cal for test. The selection table shows 6 decimals instead of the usual 4, because the
+    two methods often differ only in the 5th or 6th decimal.
+  - Thresholds for test are chosen on the out-of-fold calibrated val_cal scores. They are saved
+    in `models/thresholds.json`.
+  - The joint probability uses the calibrated XGBoost P(fail), the stronger single model on
+    validation PR-AUC. Phase 8–9 replace it with `p_fail_final` once routing exists.
+  - TreeSHAP runs on the uncalibrated XGBoost booster, in log-odds units. Calibration is
+    monotone, so it changes neither the ranking of trades nor the sign of a contribution. On
+    the GPU it takes seconds; CPU TreeSHAP on all val_cal and test rows would take about an
+    hour.
+  - Test rows are explained from features only, as the spec asks.
+  - GPU jobs are never run at the same time. When they were, an XGBoost trial slowed from
+    about 30 seconds to over 10 minutes.
+- **Alternatives:**
+  - Fit Platt on the raw score instead of its logit.
+  - Use contiguous blocks of days as folds.
+  - Explain the calibrated model, with KernelSHAP (slow, approximate).
+  - Use the `shap` package's beeswarm plot (it does not follow the report style).
+- **Reason:** The logit is the natural scale for scores that are already probabilities. Random
+  day folds mix early and late days, so no fold is calibrated only on another period. Exact
+  TreeSHAP is fast and additive.

@@ -11,7 +11,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 3 | EDA | [x] | [x] | [x] |
 | 4 | Preprocessing and binary baselines | [x] | [x] | [x] |
 | 5 | Reason model | [x] | [x] | [x] |
-| 6 | Calibration and explanations | [ ] | [ ] | [ ] |
+| 6 | Calibration and explanations | [x] | [x] | [x] |
 | 7 | TabPFN through the API, context selection | [ ] | [ ] | [ ] |
 | 8 | Segment routing | [ ] | [ ] | [ ] |
 | 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [ ] | [ ] | [ ] |
@@ -58,3 +58,12 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   0.8305; McNemar p = 0.00014. `ssi_problem` is the easiest class (F1 0.81), `other` the hardest
   (0.60). P(reason) is written for every val_cal and test trade from features only. Decision
   D-025. 88 tests passing.
+- 2026-12-15 · Phase 6 done: `calibrate` and `explain` commands and `reports/05_calibration.md`
+  (full data, validation only). 5-fold day-blocked cross-fitting on val_cal; selected by
+  out-of-fold Brier: isotonic for logistic regression (Brier 0.1281 raw -> 0.0202, ECE 0.2749 ->
+  0.0006) and Platt for XGBoost (Brier 0.0196, ECE 0.0012 -> 0.0004; it was already close).
+  Thresholds for test chosen on the out-of-fold calibrated scores (`models/thresholds.json`).
+  Joint P(fail) x P(reason | fail) written for val_cal. TreeSHAP on the GPU for all val_cal and
+  test trades (additivity error <= 1.7e-05); top features by mean |SHAP|: `ssi_match_status`,
+  `cpty_fail_rate_30d`, `obligation_coverage_ratio`, `hours_to_confirmation`. Decision D-026.
+  95 tests passing. Mid-semester milestone reached: Phases 0-6 run in dev and full mode.
