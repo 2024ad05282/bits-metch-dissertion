@@ -1,0 +1,30 @@
+# Secrets: the Prior Labs token lives only in .env (filled in by the student)
+.env
+.env.*
+!.env.example
+
+# Data and run outputs (large, regenerated from the pinned dataset revision)
+data/
+outputs/
+
+# Environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+
+# Binary artefacts
+*.parquet
+*.pkl
+*.joblib
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/

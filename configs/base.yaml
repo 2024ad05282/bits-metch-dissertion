@@ -1,0 +1,99 @@
+# Base configuration: the starting values from docs/STAGE1_SPEC.md (section 4), plus the
+# documented additions at the end (see docs/decisions.md).
+# Run with configs/dev.yaml or configs/full.yaml, which inherit from this file.
+project:
+  seed: 42
+  mode: dev                      # dev | full
+paths:
+  raw: data/raw
+  interim: data/interim
+  processed: data/processed      # the mode is added as a sub-folder: data/processed/{dev,full}
+  outputs: outputs
+  reports: reports
+data:
+  hf_repo: rohanjain2312/settlement-trades-synthetic
+  hf_revision: null              # set to the dataset commit SHA after the first download
+  allow_patterns: ["README.md", "data/*", "reports/*", "samples/*"]
+  ignore_patterns: ["truth/*"]
+  dev_sample_frac_per_month: 0.02
+split:
+  by: trade_date                 # month index 1..24
+  train_months: [1, 16]
+  val_tune_months: [17, 18]      # hyperparameter tuning, early stopping
+  val_cal_months: [19, 20]       # calibration, routing, thresholds
+  test_months: [21, 24]
+  gap_business_days: 5
+features:
+  categorical: [ssi_match_status, instruction_hour_bucket, cpty_type, asset_class]
+  binary: [corporate_action_in_window, is_cross_border, holiday_in_settlement_window, is_period_end]
+  numeric: [ssi_age_days, hours_to_confirmation, amendment_count, allocation_delay_hrs,
+            chain_depth, obligation_coverage_ratio, cpty_fail_rate_30d, pair_history_trades_90d,
+            security_fail_rate_30d, notional_vs_cpty_median, abs_price_deviation_bps,
+            market_volatility_level]
+  forbidden: [trade_id, trade_date, settle_date, desk_id, cpty_id, sec_id, notional,
+              failed, fail_reason, scenario_mask]
+targets:
+  binary: failed
+  reason: fail_reason
+  reason_classes: [ssi_problem, shortfall, unmatched, other]
+evaluation:
+  daily_group_col: settle_date
+  topk: [0.01, 0.02, 0.05]
+  thresholds: [f1_max, youden, precision_50]   # chosen on val_cal, applied unchanged to test
+  bootstrap_B: 1000              # dev: 200
+  ci: 0.95
+  alpha: 0.05
+  ece_bins: 15
+xgb:
+  optuna_trials: 60              # dev: 15
+  early_stopping_rounds: 100
+  # additions
+  max_estimators: 3000
+  device: auto                   # auto | cpu | cuda (auto = cuda if XGBoost can use the GPU)
+  pruning: true                  # Optuna median pruning of clearly bad trials (decisions.md)
+tabpfn:
+  backend: api                         # Prior Labs cloud API via tabpfn-client
+  client_version: "0.11.2"
+  api_url_env: TABPFN_CLIENT_API_URL   # value lives in .env
+  token_env: TABPFN_ACCESS_TOKEN       # value lives in .env, filled in by the student
+  model_path: v4_default
+  n_estimators: 8
+  strategies: [full_train, random, failure_enriched, nearest_neighbour]   # full_train is the main configuration
+  context_sizes: [10000, 100000, 500000]   # for the selected-context strategies
+  max_context_rows: null               # set from the API docs in Phase 7 (TabPFN-4 is reported at 10,000,000); larger row sets use a chunk ensemble
+  enrichment_rates: [0.10, 0.30, 0.50]
+  nn_clusters: 20                      # fewer clusters = fewer API fit calls
+  predict_batch_rows: 5000             # adjust to the API's documented limit
+  eval_sample_rows: 100000             # fixed uniform test sample for head-to-head comparisons; lower it if the quota requires
+  quota_ask_fraction: 0.5              # ask before a job uses more than this share of the remaining quota
+experiments:
+  seeds: [0, 1, 2, 3, 4]
+  learning_curve_sizes: [1000, 10000, 100000, 500000, 1000000]   # plus the full train set
+  failure_rates: [0.30, 0.10, 0.03]
+  failure_sweep_size: 10000
+  cold_start_rows: [0, 100, 200, 500]
+
+# ---- Additions beyond the spec's starting values (each one is recorded in docs/decisions.md) ----
+audit:
+  psi_bins: 10
+  psi_flag: 0.2
+  leakage_auc_flag: 0.95
+  vif_sample_rows: 200000
+  vif_flag: 10
+  effect_ci_B: 200               # bootstrap replicates for Cramér's V confidence intervals
+  pit_window_days: 30            # point-in-time check window (calendar days)
+logreg:
+  C_grid: [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0]
+  max_iter: 2000
+reason:
+  optuna_trials: 30              # dev: 10
+  early_stopping_rounds: 50
+  max_estimators: 2000
+calibration:
+  folds: 5
+  methods: [platt, isotonic]
+explain:
+  top_n: 3
+  beeswarm_sample_rows: 5000
+routing:
+  segment_cols: [asset_class, cpty_type]

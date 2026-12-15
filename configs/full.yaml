@@ -1,0 +1,7 @@
+# Full mode: all rows. Outputs go to outputs/ and reports to reports/ (the committed results).
+inherits: base.yaml
+project:
+  mode: full
+paths:
+  outputs: outputs
+  reports: reports

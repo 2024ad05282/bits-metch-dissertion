@@ -1,0 +1,16 @@
+# Dev mode: a seeded 2% sample per month (keeps the time structure), fewer trials, smaller bootstrap.
+# Outputs and reports go to separate folders so they never overwrite full-mode results.
+inherits: base.yaml
+project:
+  mode: dev
+paths:
+  outputs: outputs/dev
+  reports: reports/dev
+evaluation:
+  bootstrap_B: 200
+xgb:
+  optuna_trials: 15
+reason:
+  optuna_trials: 10
+audit:
+  effect_ci_B: 100

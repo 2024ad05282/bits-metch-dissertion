@@ -1,0 +1,59 @@
+# Settlement-fail prediction: Stage 1 (M.Tech dissertation)
+
+**Project:** "Risk, cost and capacity-aware corrective-action algorithm for settlement fails,
+with validated evidence rules and explicit escalation logic."
+
+Stage 1 predicts, for each trade, the probability that it fails settlement, P(fail), and the
+likely cause, P(reason | fail), with per-trade explanations. It also studies when a pretrained
+tabular model (TabPFN, through the Prior Labs API) is preferable to tuned XGBoost. Stage 2 (a
+cost- and capacity-aware action engine) consumes the Stage 1 outputs through a documented
+contract (`docs/stage2_contract.md`).
+
+- Build spec: [`docs/STAGE1_SPEC.md`](docs/STAGE1_SPEC.md)
+- Progress: [`PROGRESS.md`](PROGRESS.md) · Decisions: [`docs/decisions.md`](docs/decisions.md)
+- Data: Hugging Face dataset `rohanjain2312/settlement-trades-synthetic` (MIT licence, fully
+  synthetic). The dataset's `truth/` folder is never downloaded.
+
+## Setup (Windows 11)
+
+```
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.lock.txt
+.venv\Scripts\python -m pip install -e . --no-deps
+.venv\Scripts\python -m settlefail.cli setup-check --config configs/dev.yaml
+```
+
+On macOS/Linux use `.venv/bin/python`. The project was built on Python 3.13 (see
+`docs/decisions.md`, D-002); Python 3.11+ is supported.
+
+**TabPFN token (needed from Phase 7 only).** Copy `.env.example` to `.env` and paste your Prior
+Labs token after `TABPFN_ACCESS_TOKEN=` yourself, in your own editor. `.env` is git-ignored;
+never commit or share it.
+
+## Commands
+
+All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs/dev.yaml`
+(dev mode: a 2% sample per month) or `--config configs/full.yaml` (all rows).
+
+| Command | What it does |
+|---|---|
+| `setup-check` | Environment report (`reports/environment.md`) |
+| `download` | Phase 1: download the dataset snapshot (never `truth/`) |
+| `build-data` | Phase 1: interim and processed layers, validation, dev sample |
+
+More commands are added phase by phase (see the spec, section 6).
+
+## Results
+
+Reports are generated from saved artifacts only. Full-mode reports live in `reports/`; dev-mode
+reports in `reports/dev/`.
+
+| Report | Phase | Status |
+|---|---|---|
+| `reports/environment.md` | 0 | generated |
+
+## Repository layout
+
+See the spec, section 3. In short: `src/settlefail/` (package), `configs/` (YAML), `tests/`
+(pytest), `docs/` (spec, decisions, data dictionary, Stage 2 contract), `reports/` (generated
+markdown, figures and tables), `data/` and `outputs/` (git-ignored).

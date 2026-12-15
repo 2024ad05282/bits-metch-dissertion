@@ -1,0 +1,23 @@
+# Direct dependencies of the settlefail package, pinned after the first install (2026-12-15).
+# The full dependency tree is pinned in requirements.lock.txt.
+# tabpfn-client==0.11.2 is added in Phase 7.
+pandas==3.1.2
+pyarrow==26.0.1
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+xgboost==3.4.1
+optuna==5.1.0
+shap==0.54.1
+statsmodels==0.15.0
+scikit-posthocs==0.19.0
+matplotlib==3.11.2
+huggingface_hub==2.7.0
+pyyaml==6.0.5
+python-dotenv==1.2.4
+typer==0.29.3
+tqdm==4.70.1
+psutil==7.2.2
+joblib==1.6.0
+pytest==9.2.0
+ruff==0.17.7

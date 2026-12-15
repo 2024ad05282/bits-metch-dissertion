@@ -1,0 +1,109 @@
+"""Command-line interface for the Stage 1 pipeline.
+
+Usage (Windows)::
+
+    .venv\\Scripts\\python -m settlefail.cli <command> --config configs/dev.yaml
+
+Every command reads one YAML config (``configs/dev.yaml`` or ``configs/full.yaml``).
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from typing import Annotated
+
+import typer
+
+from settlefail.config import DEFAULT_CONFIG, Config, load_config
+from settlefail.utils.logging import setup_logging
+
+app = typer.Typer(add_completion=False, no_args_is_help=True, pretty_exceptions_enable=False,
+                  help="Stage 1 settlement-fail pipeline (see docs/STAGE1_SPEC.md).")
+log = logging.getLogger("settlefail.cli")
+
+ConfigOpt = Annotated[str, typer.Option("--config", "-c",
+                                        help="YAML config: configs/dev.yaml or configs/full.yaml.")]
+
+
+def _init(config: str) -> Config:
+    setup_logging()
+    cfg = load_config(config)
+    log.info("Config %s (mode=%s, hash=%s)", cfg.source.name if cfg.source else "?", cfg.mode,
+             cfg.hash())
+    return cfg
+
+
+def _not_ready(phase: str) -> None:
+    log.error("This command belongs to %s and is not implemented yet.", phase)
+    raise typer.Exit(code=2)
+
+
+# --------------------------------------------------------------------------------------
+# Phase 0
+# --------------------------------------------------------------------------------------
+@app.command("setup-check")
+def setup_check(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    write_report: Annotated[bool, typer.Option("--write-report/--no-write-report",
+                                               help="Write reports/environment.md.")] = True,
+) -> None:
+    """Environment report: Python, git, disk, RAM, CPU, GPU, packages and .env status."""
+    cfg = _init(config)
+    from settlefail.utils.io import write_text
+    from settlefail.utils.secrets import env_status
+    from settlefail.utils.system import render_environment_md, system_snapshot
+
+    snap = system_snapshot(cfg.root, check_gpu_training=write_report)
+    py_ok = (3, 10) <= sys.version_info[:2] <= (3, 12)
+    disk_ok = snap["disk_free_gb"] >= 3
+    log.info("Python %s (%s)", snap["python_version"],
+             "OK" if py_ok else "outside 3.10-3.12; accepted by the student, see decisions.md D-002")
+    log.info("git: %s", snap["git_version"] or "NOT FOUND")
+    log.info("Disk free: %.1f GB (%s)", snap["disk_free_gb"], "OK" if disk_ok else "LOW")
+    log.info("RAM: %.1f GB total, %.1f GB available", snap["ram_total_gb"], snap["ram_available_gb"])
+    log.info("CPU: %s, %s physical / %s logical cores", snap["cpu_name"],
+             snap["cpu_physical_cores"], snap["cpu_logical_cores"])
+    log.info("GPU: %s", ", ".join(g["name"] for g in snap["gpus"]) or "none")
+    log.info("XGBoost on GPU: %s (%s)", snap["xgboost_cuda"], snap["xgboost_cuda_message"])
+    missing = [k for k, v in snap["packages"].items() if v is None and k != "tabpfn-client"]
+    log.info("Packages: %s", "all present" if not missing else f"MISSING {missing}")
+
+    status = env_status(cfg.root, cfg["tabpfn"]["token_env"])
+    log.info(".env file present: %s", "yes" if status["env_file"] else "no")
+    log.info("%s set: %s", cfg["tabpfn"]["token_env"], "yes" if status["token_set"] else "no")
+    if not status["env_file"]:
+        log.info("To use TabPFN later: copy .env.example to .env and paste your token there "
+                 "yourself, in your own editor (never in chat).")
+
+    if write_report:
+        path = write_text(cfg.root / "reports" / "environment.md",
+                          render_environment_md(snap, py_ok, disk_ok))
+        log.info("Wrote %s", path.relative_to(cfg.root).as_posix())
+    if missing or not disk_ok or not snap["git_version"]:
+        raise typer.Exit(code=1)
+
+
+# --------------------------------------------------------------------------------------
+# Later phases (filled in phase by phase)
+# --------------------------------------------------------------------------------------
+@app.command("download")
+def download(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 1: download the dataset snapshot (never truth/)."""
+    _init(config)
+    _not_ready("Phase 1")
+
+
+@app.command("build-data")
+def build_data(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 1: interim + processed layers, validation, dev sample."""
+    _init(config)
+    _not_ready("Phase 1")
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()
