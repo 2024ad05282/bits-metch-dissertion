@@ -374,3 +374,253 @@ the methodology chapter of the dissertation.
 - **Reason:** The logit is the natural scale for scores that are already probabilities. Random
   day folds mix early and late days, so no fold is calibrated only on another period. Exact
   TreeSHAP is fast and additive.
+
+### D-027 · 2026-12-15 · Phase 7 · TabPFN API research (before any TabPFN code)
+Sources, read on 2026-12-15: docs.priorlabs.ai (index, `models`, `models/selecting-model-version`,
+`api/metering`, `api/rate-limits`, `api/security`, and the client pages `authentication`,
+`configuration`, `usage-and-costs`, `user-data`), the GitHub README (main branch), priorlabs.ai
+`terms` (status 23 Jun 2026), `privacy-policy` and `aup`. The PyPI page returned a bot challenge,
+so the 0.11.2 metadata and defaults were read from the wheel itself, as text, without running it.
+- **Findings:**
+  - **Install conflict.** `tabpfn-client==0.11.2` requires `pandas<=2.3.3` and
+    `scikit-learn<=1.9.0`. The project is pinned to pandas 3.1.2 and scikit-learn 1.10.0, on
+    which Phases 4–6 ran. Installing it into `.venv` would downgrade both. **Not installed;
+    waiting for the student's decision** (see "Open").
+  - **Authentication.** `set_access_token(token)` keeps the token in memory for the process
+    and never writes it to disk. Only the opt-in `interactive_login()` caches a token on disk.
+    Without a token, `fit` raises an error and never prompts. The client's own variable is
+    `TABPFN_TOKEN`; we keep `TABPFN_ACCESS_TOKEN` (spec) and pass it through
+    `set_access_token`. `TABPFN_CLIENT_API_URL` overrides the default host `api.priorlabs.ai`.
+  - **Model.** `model_path="v4_default"` selects TabPFN-4, the hosted default. Other names
+    include `v3.5_default` and `v3.5-fast_default`. Leaving `model_path` empty lets the server
+    choose, so we always set it.
+  - **Limits (TabPFN-4 Base/Plus).**
+    - 10,000,000 training rows, 23,000 features, 160 classes and 20.48 billion cells per
+      training upload.
+    - Up to 1,000,000 rows per predict request; the client splits larger sets itself.
+    - KV-cache builds (`fit_mode="fit_with_cache"`) take up to 4,000,000 rows.
+    - The upload size in bytes is not stated (the API's `get_settings` endpoint reports it).
+    - Timeouts: `TABPFN_CLIENT_TIMEOUT` 900 s, `TABPFN_CLIENT_UPLOAD_TIMEOUT` 7,200 s,
+      `TABPFN_CLIENT_ASYNC_POLL_TIMEOUT` 7,200 s.
+    - A full-train context (about 2 million rows x 20 features) is within these limits.
+  - **Quota.**
+    - Usage is counted in tokens; the formula is not published.
+    - `estimate_cost(X_train, X_test, operation="predict", n_estimators=...)` quotes a cost
+      from the shapes only, with no upload and no quota used. `get_api_usage()` returns a text
+      summary of usage, limit and reset time.
+    - Minimum charge: 10,000 tokens per billable operation in the docs (12,000 announced).
+      The smoke test was charged 12,000 (pricing version `tabpfn_v4_2026_11`). Uploads and
+      fits are not charged under current pricing.
+    - Budget: 5,000,000 tokens a day (reset at 00:00 UTC). Monthly: 20,000,000 in the first
+      14 days of a new account, then 5,000,000. Over budget returns HTTP 429.
+    - Rate limits per minute / hour: predict 60 / 1,500, fit 60 / 1,000, upload 120 / 3,000.
+  - **Data handling.** Categorical columns and missing values are handled by the model
+    (`categorical_features_indices` is available); multi-class up to 160 classes.
+  - **Terms and retention.**
+    - Terms section 1.2 directs the services at business customers. The docs mention an
+      "Academic Plan" with extra allowance for a verified academic email, but no page states
+      that thesis use of the hosted API is allowed.
+    - AUP: no personal data may be uploaded. Our data is public and synthetic, with none.
+    - Terms 7.4: uploaded content may be used for "Model Improvements" unless the customer
+      objects, either with an account toggle or by e-mail.
+    - The security page says uploads "may be stored temporarily"; no duration is given.
+      `UserDataClient.delete_all_datasets()` deletes them.
+  - **Telemetry.** The dependency `tabpfn-common-utils` contains PostHog telemetry. It is off
+    when `TABPFN_DISABLE_TELEMETRY=1`, or when the remote telemetry config cannot be reached.
+  - **Reproducibility.** `TabPFNClassifier(model_path, n_estimators, random_state=0 by default,
+    categorical_features_indices, fit_mode)`. The server-side model can change without a new
+    client version, so every run records the client version, `model_path`, `n_estimators`,
+    `random_state` and the date. This is a threat to validity.
+- **Decision (for the wrapper):**
+  - Set `TABPFN_DISABLE_TELEMETRY=1` before importing the client.
+  - Always pass `model_path` and `random_state`.
+  - Size every job with `estimate_cost` before it runs, and check it against `get_api_usage`
+    and `quota_ask_fraction`.
+  - Delete uploaded datasets at the end of the study.
+  - `predict_batch_rows` will be raised from 5,000 towards the documented 1,000,000-row
+    limit, because every billable call costs at least 10,000 tokens.
+- **Open (student):**
+  1. ~~Environment~~: resolved on 2026-12-15, a separate `.venv-tabpfn` (D-028).
+  2. Confirm that thesis use of the hosted API is allowed under your account or plan (the
+     Academic Plan, or an e-mail to Prior Labs).
+  3. Decide whether to switch off "Model Improvements" use of uploads in your account.
+  4. Quota: the monthly budget is the binding limit for the full-train runs; check
+     `estimate_cost` figures together before any large job (checkpoint 6).
+- **Alternatives:** Install with `--no-deps` and ignore the caps (an untested combination);
+  local TabPFN weights on the GPU (non-commercial licence, CUDA stack; checkpoint 3).
+- **Reason:** The spec asks for research before code. The facts above set the wrapper's
+  design, and the install conflict and the terms questions are the student's decisions.
+
+### D-028 · 2026-12-15 · Phase 7 · Separate environment for the TabPFN client
+- **Decision (student's choice):**
+  - `tabpfn-client==0.11.2` gets its own environment, `.venv-tabpfn` (Python 3.13.7, git-ignored),
+    pinned in `requirements-tabpfn.txt` and `requirements-tabpfn.lock.txt`. It resolves to
+    pandas 2.3.3, scikit-learn 1.9.0 and pyarrow 25.0.1. `.venv` is unchanged (pandas 3.1.2,
+    scikit-learn 1.10.0), so the Phase 4–6 results stay on the stack they were produced with.
+  - The newest client, 0.11.6, has the same caps, so upgrading the client is no way out.
+  - The main environment keeps all model inputs (`get_model_inputs()`), context selection,
+    caching, the usage log and the budget guard. The TabPFN environment only runs a small worker
+    that reads model inputs from a file, calls the API and writes probabilities back. It never
+    sees ids, dates or labels other than the context labels.
+  - Verified offline (no token loaded, telemetry off): the client imports, `pip check` is clean,
+    `v4_default` is among `TabPFNClassifier.list_available_models()`, and `random_state`
+    defaults to 0.
+  - Smoke test on 2026-12-15 (`tabpfn-score --smoke`, dev): 200 train rows as context and 50
+    val_tune rows scored, `v4_default`, 8 estimators, `random_state` 42. Fit 4.3 s, predict 0.9 s.
+    The estimate (12,000 tokens) matched the charge. `get_api_usage()` reports usage against a
+    20,000,000-token limit (the monthly pool), and 4,534,661 tokens had already been used
+    before this project's first call. The daily 5,000,000 limit is not shown by the client.
+- **Alternatives:**
+  - Downgrade pandas and scikit-learn in `.venv` and re-run Phases 4–6.
+  - Install the client with `--no-deps`, ignoring its caps (an untested combination).
+- **Reason:** The validated main stack stays as it is. File-based hand-over is simple, keeps
+  the forbidden-input rule in one place, and Parquet works across both pyarrow versions.
+
+### D-029 · 2026-12-15 · Phase 7 · API cost structure and what it means for the plan
+Free quotes from `estimate_cost` (`tabpfn-score --quote`, saved in
+`outputs/dev/tabpfn/cost_quotes.json`). Only row and column counts were sent; no data was
+uploaded and no tokens were used. Pricing version `tabpfn_v4_2026_11`, 20 features, 8 estimators
+unless stated.
+- **Findings:**
+  - **Every predict call pays for its whole context again.** With the full train set as
+    context (2,043,690 rows):
+    - 1 scored row: 3,950,646 tokens
+    - all of val_cal (231,148 rows): 5,967,741 tokens
+    - 1,000,000 rows: 15,666,363 tokens
+  - **Cost is exactly proportional to `n_estimators`.** val_cal costs 745,968, 1,491,935,
+    2,983,871 and 5,967,741 tokens for 1, 2, 4 and 8 estimators.
+  - **Contexts of 1,000,000 rows or more are priced the same.** Scoring 100,000 rows costs
+    4,772,294 tokens with 1M, 1.25M, 1.5M or 2.04M context rows, and 2,863,953 with 750,000.
+    No page explains this:
+    - the docs give 10,000,000 training rows for TabPFN-4, with no automatic subsampling;
+    - "billing uses the full uploaded training row count".
+    **Open** (resolved in D-030): whether the server uses every context row. This must be settled before the
+    headline run, because it decides whether that comparison is "equal data".
+  - **A cached context costs a quarter of the standard price.** (`fit_mode="fit_with_cache"`,
+    operation `cache_predict`.)
+    - val_tune + val_cal in one operation: 2,160,338 tokens.
+    - The full test set: 2,363,994 tokens.
+    - Cache builds have no token charge under current pricing, and cached predictions are the
+      same as standard ones (client README).
+    - However, the KV-cache page says cached predictions accept at most 10,000 test rows per
+      request (`models` says 1,000,000). Whether a large cached prediction is billed as one
+      operation must be checked with one small paid test before we rely on it. (Resolved in
+      D-030 without a paid test: the client itself splits cached predictions into 10,000-row calls.)
+  - **A single standard call can exceed the daily limit of 5,000,000.** For example,
+    full_train -> val_cal with 8 estimators.
+  - **Account usage before this project's first call** (`get_api_usage`): 4,546,661 of
+    20,000,000. Reset 2027-01-01 00:00 UTC.
+  - **The 20,000,000 limit is temporary.** The metering page says it applies only in the
+    first 14 days of a new account, then 5,000,000 a month, and tokens already used still
+    count.
+- **Decision:**
+  - `predict_batch_rows`: 5,000 -> 1,000,000, the documented maximum. With 5,000-row batches,
+    val_cal alone would take 47 calls of about 4,000,000 tokens each.
+  - Each context is scored in as few calls as possible. Validation rows that share a context
+    are scored in the same call: TabPFN test rows attend only to the context, never to each
+    other, so this changes nothing in the scores.
+  - Before any job, `tabpfn-score --quote` prices it, and checkpoint 6 applies to the quoted
+    figures.
+  - (Superseded by D-030: the student chose 4.) `n_estimators` stays at 8 for now. The student decides at checkpoint 6 whether to use
+    TabPFN-4's default of 4, which halves every cost.
+- **Alternatives:**
+  - Keep small batches (not affordable).
+  - Score only uniform samples of validation and test (allowed by rule 5; kept as a fallback).
+- **Reason:** The token budget, not compute, limits the TabPFN study. The full Phase 10 plan
+  at standard prices needs several times the monthly allowance, so each saving above is
+  needed before a large job is run.
+
+### D-030 · 2026-12-15 · Phase 7 · How TabPFN is run on the validation splits
+- **Decision:**
+  - **4 estimators** (the student's choice at checkpoint 6; TabPFN-4's default). Cost is
+    proportional to `n_estimators` (D-029). With 8, the headline call alone (6,458,719 tokens)
+    would be above the daily limit of 5,000,000.
+  - **The whole train set is one context.** The client's limits for `v4_default` (read with
+    the client's own `_limit_for_model_path`, free): 10,000,000 training rows and 20.48 billion
+    cells per estimator, 1,000,000 rows per predict call, 160 classes. So all 2,043,690 train
+    rows fit in one context and every estimator gets all of them; `max_context_rows` is set to
+    10,000,000 and no chunk ensemble is needed. The flat price above 1,000,000 context rows
+    (D-029) is read as a price cap: no page describes subsampling. This cannot be checked from
+    outside the server, so it is listed with the threats to validity.
+  - **No cached fit.** The client splits cached predictions into calls of at most 10,000 rows
+    and prices each call with the whole context: val_tune + val_cal would take 49 calls and
+    about 49 million tokens (8 estimators). Standard predict calls take up to 1,000,000 rows.
+  - **One headline call.** The full-train context scores a val_tune sample and all of val_cal
+    in a single call: quoted at 3,229,359 tokens (4 estimators), against 4,320,675 for all of
+    val_tune + val_cal. TabPFN scores each row from the context alone, so sharing the call
+    changes no score.
+  - **val_tune sample:** 50,000 rows (`val_tune_sample_rows`), uniform and seeded, with the
+    same fraction of trades from every settlement day (largest-remainder allocation). All
+    strategies are compared on these rows (spec Phase 7, step 4: "on a uniform sample if
+    needed").
+  - **Strategies:** random and failure-enriched contexts of 10,000, 100,000 and 500,000 rows
+    (fail shares 10%, 30%, 50%; stratified by month and asset class). A failure-enriched
+    context is skipped when train has too few fails: 500,000 rows at 30% or 50% would need
+    150,000 or 250,000 fails, and train has 57,150. Nearest-neighbour contexts only at 10,000
+    and 100,000 rows (`nn_context_sizes`) with 20 clusters: every cluster is a separate paid
+    call with its own context.
+  - **Nearest-neighbour details:** MiniBatchKMeans (seeded) on the rows being scored;
+    Euclidean distance in the Phase 4 logistic-regression feature space (train-fitted median
+    imputation, missing indicators, standardised numeric features, one-hot categoricals);
+    contexts topped up to at least 10% fails by replacing the farthest non-fails with the
+    nearest fails.
+  - **Prior correction** (spec formula): failure-enriched scores from the context's fail share
+    to the train fail rate. Topped-up nearest-neighbour scores from the context's fail share to
+    the fail share of the k nearest rows before the top-up (at least half a fail), so only the
+    artificial enrichment is removed and the neighbourhood's own fail rate is kept. Random and
+    full-train contexts are not corrected.
+  - **Best selected context:** the strategy with the highest val_tune PR-AUC, `full_train`
+    included (ties go to `full_train`). If it is `full_train`, there is no second TabPFN row;
+    otherwise it is scored on val_cal (nearest-neighbour: val_cal is clustered again) and
+    reported as a **practical** comparison.
+  - **val_cal comparisons:** raw scores for the ranking metrics (TabPFN vs XGBoost and LR:
+    **equal data**; Holm over that table), and the Phase 6 procedure for calibration (the same
+    day folds, checked in code; Platt vs isotonic by OOF Brier), with Brier compared on the OOF
+    calibrated scores as a second Holm family. TabPFN's calibrators and thresholds are saved in
+    `models/tabpfn_calibrators.joblib` and `models/tabpfn_calibration.json`; Phase 6 files are
+    not changed.
+  - **Guards and order:**
+    - all pending jobs are quoted first (free); checkpoint 6 if the total is above half of the
+      remaining quota;
+    - the timing test runs first, and the run stops if it was charged more than 10% above its
+      quote;
+    - before every job, the tokens this project logged since 00:00 UTC plus the quote must stay
+      within the daily limit (the client cannot see the server's daily counter); a 429 refusal
+      also stops the run;
+    - finished jobs are kept and reused, so a stopped run resumes for free;
+    - after a failed predict call, a job is retried automatically only if it is quoted at
+      100,000 tokens or less and the usage check shows no charge;
+    - the worker timeout is 14,400 s, above the client's own upload (7,200 s) and polling
+      (7,200 s) timeouts.
+    - Order: the timing test, the headline, then the cheapest jobs first.
+  - **Latency** is the client's wall-clock time per call (fit = upload and server fit, predict =
+    request to result), reported apart from local timings. Memory is the worker process tree's
+    peak resident memory (client side only).
+- **Alternatives:** 8 estimators (over the daily limit in one call); scoring all of val_tune
+  (1,091,316 more tokens); a cached fit (49,345,676 against 8,641,351 tokens for val_tune + val_cal at 8 estimators,
+  about 5.7 times dearer); nearest-neighbour contexts
+  of 500,000 rows; correcting nearest-neighbour scores to the train fail rate (this would erase
+  each neighbourhood's own fail rate and distort the ranking across clusters).
+- **Reason:** The plan fits the daily and monthly budgets. The headline stays an equal-data
+  comparison, and every comparison is paired on identical rows.
+
+### D-031 · 2026-12-16 · Phase 7 · Nearest-neighbour contexts: the spec's top-up method is kept
+- **Decision:** The full run uses the spec's nearest-neighbour method as written
+  (`tabpfn_runtime.nn_method: topup`): for each of 20 clusters of the scored trades, the nearest
+  train trades, topped up with the nearest train fails to at least 10% fails, with scores
+  prior-corrected to the neighbourhood's natural fail share (D-030). The student asked for the
+  default settings ("default setting wala karo") rather than a redesign, so no deviation from the
+  spec is made. All other TabPFN settings also stay at their defaults (`v4_default`, the client's
+  default preprocessing); only `n_estimators` is 4 (D-030).
+- **Known weakness, reported:** in dev the topped-up contexts scored far below `full_train`
+  (val_tune sample PR-AUC 0.035 against 0.268). The natural neighbourhoods hold only 0.1-0.5%
+  fails, so the topped-up fails come from farther away and the context teaches "far from the
+  cluster centre = fail". The full run confirms it (val_tune sample PR-AUC 0.0286 for 10,000-row
+  and 0.0620 for 100,000-row contexts, against 0.2438 for `full_train`). The report states this
+  next to the nearest-neighbour rows.
+- **Alternatives:** a radius method (`--nn-method radius`: fails and non-fails drawn from one
+  radius around the cluster, implemented and unit-tested; dev PR-AUC 0.129, still below random
+  contexts of the same size), not run on full data; dropping the strategy (a spec deviation).
+- **Reason:** The spec defines the strategy; the student chose the defaults; the radius variant
+  did not beat the simpler random contexts in dev, so it would not change the selected strategy.
+

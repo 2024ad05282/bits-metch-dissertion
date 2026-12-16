@@ -153,11 +153,15 @@ def run_calibration(cfg: Config) -> dict:
 
 
 def reliability_table(
-    y: np.ndarray, variants: dict[str, np.ndarray], calibrated: dict[str, np.ndarray], n_bins: int
+    y: np.ndarray,
+    variants: dict[str, np.ndarray],
+    calibrated: dict[str, np.ndarray],
+    n_bins: int,
+    models: tuple[str, ...] = MODELS,
 ) -> pd.DataFrame:
     """Equal-mass reliability points for each model's raw and selected calibrated scores."""
     rows = []
-    for m in MODELS:
+    for m in models:
         for kind, s in (("raw", variants[f"{m}_raw"]), ("calibrated", calibrated[m])):
             bins = ece_bins(s, n_bins, "quantile")
             for b in np.unique(bins):
@@ -175,9 +179,16 @@ def reliability_table(
     return pd.DataFrame(rows)
 
 
-def _fig_reliability(rel: pd.DataFrame, selected: dict[str, str], out) -> None:
-    fig, axes = plots.new_figure(9.0, 4.2, ncols=2)
-    for ax, m in zip(axes, MODELS, strict=True):
+def _fig_reliability(
+    rel: pd.DataFrame,
+    selected: dict[str, str],
+    out,
+    models: tuple[str, ...] = MODELS,
+    name: str = "calibration_reliability",
+    title: str = "Reliability on val_cal: 15 equal-mass bins, before and after calibration",
+) -> None:
+    fig, axes = plots.new_figure(4.5 * len(models), 4.2, ncols=len(models), squeeze=False)
+    for i, (ax, m) in enumerate(zip(axes[0], models, strict=True)):
         part = rel[rel["model"] == m]
         lo = 1e-3  # bins below 0.1% are left out of the log-scale plot (kept in the table)
         ax.plot([lo, 1], [lo, 1], color=plots.INK_2, linewidth=0.9)
@@ -195,6 +206,7 @@ def _fig_reliability(rel: pd.DataFrame, selected: dict[str, str], out) -> None:
                 pts["mean_predicted"],
                 pts["fail_rate"],
                 color=color,
+                linestyle=plots.MODEL_LINESTYLES.get(m, "-") if kind == "calibrated" else "-",
                 linewidth=1.4,
                 marker="o",
                 markersize=4.5,
@@ -206,7 +218,7 @@ def _fig_reliability(rel: pd.DataFrame, selected: dict[str, str], out) -> None:
         ax.set_xlim(lo, 1)
         ax.set_ylim(lo, 1)
         ax.set_xlabel("Mean predicted P(fail) in bin (log scale)")
-        ax.set_ylabel("Observed fail rate in bin (log scale)" if m == "lr" else "")
+        ax.set_ylabel("Observed fail rate in bin (log scale)" if i == 0 else "")
         ax.set_title(plots.MODEL_LABELS[m])
         ax.legend(loc="upper left", frameon=False)
         ax.annotate(
@@ -218,14 +230,14 @@ def _fig_reliability(rel: pd.DataFrame, selected: dict[str, str], out) -> None:
             color=plots.INK_2,
         )
     fig.suptitle(
-        "Reliability on val_cal: 15 equal-mass bins, before and after calibration",
+        title,
         x=0.01,
         ha="left",
         fontsize=10,
         fontweight="bold",
     )
     fig.tight_layout()
-    save_figure(fig, "calibration_reliability", out)
+    save_figure(fig, name, out)
 
 
 # --------------------------------------------------------------------------------------

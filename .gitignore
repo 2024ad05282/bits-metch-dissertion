@@ -13,6 +13,7 @@ reports/dev/
 
 # Environments and caches
 .venv/
+/.venv-tabpfn/
 __pycache__/
 *.py[cod]
 .pytest_cache/

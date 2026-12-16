@@ -55,14 +55,19 @@ MODEL_COLORS = {
     "xgb": PALETTE[1],
     "tabpfn": PALETTE[2],
     "routed": PALETTE[3],
+    # same model as "tabpfn", another context: same hue, told apart by a dashed line (no fifth
+    # hue passes the all-pairs colour-vision check next to lr, xgb and tabpfn)
+    "tabpfn_best": PALETTE[2],
     "no_skill": NO_SKILL_GREY,
 }
+MODEL_LINESTYLES = {"tabpfn_best": (0, (4, 2))}
 MODEL_LABELS = {
     "no_skill": "No-skill",
     "lr": "Logistic regression",
     "xgb": "XGBoost",
     "tabpfn": "TabPFN",
     "routed": "Routed",
+    "tabpfn_best": "TabPFN, best selected context",
 }
 
 

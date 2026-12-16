@@ -12,7 +12,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 4 | Preprocessing and binary baselines | [x] | [x] | [x] |
 | 5 | Reason model | [x] | [x] | [x] |
 | 6 | Calibration and explanations | [x] | [x] | [x] |
-| 7 | TabPFN through the API, context selection | [ ] | [ ] | [ ] |
+| 7 | TabPFN through the API, context selection | [x] | [x] | [x] |
 | 8 | Segment routing | [ ] | [ ] | [ ] |
 | 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [ ] | [ ] | [ ] |
 | 10 | TabPFN vs XGBoost study (D4) | [ ] | [ ] | [ ] |
@@ -67,3 +67,26 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   test trades (additivity error <= 1.7e-05); top features by mean |SHAP|: `ssi_match_status`,
   `cpty_fail_rate_30d`, `obligation_coverage_ratio`, `hours_to_confirmation`. Decision D-026.
   95 tests passing. Mid-semester milestone reached: Phases 0-6 run in dev and full mode.
+- 2026-12-15 · Phase 7 started (not done): API research (D-027); `tabpfn-client` 0.11.2 in its
+  own environment `.venv-tabpfn`, because it caps pandas and scikit-learn below the main stack
+  (D-028); `tabpfn-score --smoke` worked (200 context rows, 50 scored, `v4_default`, 12,000
+  tokens). Free cost quotes (D-029): each call pays for its context again; a cached context is
+  4x cheaper; the token budget limits the study. Next: the wrapper (batching, cache, retries,
+  budget guard) and context selection.
+  Waiting on the student: terms for thesis use, and the "Model Improvements" setting.
+- 2026-12-16 · Phase 7 done: `tabpfn-score` command and section 5 of
+  `reports/03_stage1_results.md` (full data, validation only). TabPFN `v4_default`, 4 estimators,
+  the client's default settings otherwise (D-030, D-031). Main configuration: the whole train set
+  (2,043,690 rows) as one context, scoring a 50,000-row uniform val_tune sample and all of val_cal
+  in one call (3,289,359 tokens; fit 42 s, predict 244 s). On val_cal (B = 1000), raw scores:
+  PR-AUC 0.2460 [0.2366, 0.2556] for TabPFN vs 0.2438 for XGBoost and 0.2002 for logistic
+  regression; TabPFN - XGBoost +0.0022 [0.0002, 0.0041], Holm p = 0.512 (not significant); ROC-AUC
+  0.8513 vs 0.8514; top-1% capture 0.1923 vs 0.1879. TabPFN - LR significant on every metric.
+  Isotonic calibration selected for TabPFN; calibrated Brier 0.019604 vs 0.019640 for XGBoost.
+  Context strategies on the val_tune sample: 12 strategies, 5 worse than `full_train`, none
+  better; nearest-neighbour (spec top-up method) far worse (0.029 and 0.062, D-031). Best:
+  failure-enriched 100,000 rows at 30% fails, 0.2463 on val_cal (+0.0025 vs XGBoost, Holm p =
+  0.60); its val_cal call cost 227,177 tokens, against 3,289,359 for the headline call (which also
+  scored the val_tune sample). 5,838,048 tokens charged in all.
+  Decisions D-030 and D-031. 113 tests passing.
+  Next: Phase 8 (segment routing).

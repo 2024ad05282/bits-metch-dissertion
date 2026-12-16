@@ -14,3 +14,9 @@ reason:
   optuna_trials: 10
 audit:
   effect_ci_B: 100
+tabpfn:
+  context_sizes: [1000, 10000]   # dev train has about 41,000 rows
+  nn_clusters: 3                 # each cluster is one API call
+tabpfn_runtime:
+  timing_context_rows: 10000
+  nn_context_sizes: [1000]

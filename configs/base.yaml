@@ -73,13 +73,13 @@ tabpfn:
   api_url_env: TABPFN_CLIENT_API_URL   # value lives in .env
   token_env: TABPFN_ACCESS_TOKEN       # value lives in .env, filled in by the student
   model_path: v4_default
-  n_estimators: 8
+  n_estimators: 4                      # TabPFN-4 default; student's choice over 8 (D-030)
   strategies: [full_train, random, failure_enriched, nearest_neighbour]   # full_train is the main configuration
   context_sizes: [10000, 100000, 500000]   # for the selected-context strategies
-  max_context_rows: null               # set from the API docs in Phase 7 (TabPFN-4 is reported at 10,000,000); larger row sets use a chunk ensemble
+  max_context_rows: 10000000           # TabPFN-4 API limit, confirmed with the client (D-030); larger row sets would need a chunk ensemble
   enrichment_rates: [0.10, 0.30, 0.50]
   nn_clusters: 20                      # fewer clusters = fewer API fit calls
-  predict_batch_rows: 5000             # adjust to the API's documented limit
+  predict_batch_rows: 1000000          # API maximum; every call pays for its context again (D-029)
   eval_sample_rows: 100000             # fixed uniform test sample for head-to-head comparisons; lower it if the quota requires
   quota_ask_fraction: 0.5              # ask before a job uses more than this share of the remaining quota
 experiments:
@@ -114,3 +114,18 @@ explain:
   beeswarm_sample_rows: 5000
 routing:
   segment_cols: [asset_class, cpty_type]
+tabpfn_runtime:                  # D-028: the API client runs in its own environment
+  venv: .venv-tabpfn
+  worker_timeout_s: 14400        # above the client's own upload (7,200 s) and polling (7,200 s) timeouts
+  daily_limit_tokens: 5000000    # Prior Labs daily budget (metering page); no single call may exceed it
+  retries: 3                     # network errors only; quota refusals stop the run
+  retry_wait_s: 30               # doubled after each retry
+  retry_max_tokens: 100000       # after a failed predict, retry only jobs quoted at most this (D-030)
+  timing_context_rows: 100000    # Phase 7 timing test before the first full_train call
+  timing_score_rows: 1000
+  val_tune_sample_rows: 50000    # uniform val_tune sample for the strategy comparison (D-030)
+  nn_context_sizes: [10000, 100000]   # nearest-neighbour costs one call per cluster (D-030)
+  nn_min_fail_share: 0.10        # nearest-neighbour contexts are topped up to this fail share
+  nn_method: topup               # topup (spec wording) | radius (fails and non-fails from one radius; D-031)
+  smoke_context_rows: 200        # Phase 7 smoke test: uniform sample of train rows as context
+  smoke_score_rows: 50           # uniform sample of val_tune rows scored in the smoke test

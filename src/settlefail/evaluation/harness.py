@@ -227,9 +227,10 @@ def comparison_table(
     pairs: list[tuple[str, str]],
     metrics: list[str],
     alpha: float = 0.05,
+    delong: bool = True,
 ) -> pd.DataFrame:
-    """Paired differences (a - b) with bootstrap CIs and p-values, plus a DeLong row for
-    ROC-AUC; Holm adjustment over all rows of the table (one family)."""
+    """Paired differences (a - b) with bootstrap CIs and p-values, plus (``delong``) a DeLong
+    row for ROC-AUC; Holm adjustment over all rows of the table (one family)."""
     rows = []
     for a, b in pairs:
         ea, eb = result.models[a], result.models[b]
@@ -250,7 +251,7 @@ def comparison_table(
                     "p": paired_bootstrap_p(delta),
                 }
             )
-        if b != NO_SKILL and a != NO_SKILL:
+        if delong and b != NO_SKILL and a != NO_SKILL:
             d = delong_test(result.scores[a], result.scores[b], result.es.y, result.ci)
             rows.append(
                 {

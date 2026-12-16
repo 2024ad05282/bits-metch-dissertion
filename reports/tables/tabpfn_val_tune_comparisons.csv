@@ -1,0 +1,25 @@
+model_a,model_b,metric,test,a,b,diff,lo,hi,p,p_holm,reject
+random_10000,full_train,pr_auc,paired bootstrap,0.2093,0.2438,-0.0345,-0.0463,-0.0238,0.0,0.02,True
+random_10000,full_train,roc_auc,DeLong,0.8453,0.8598,-0.0145,-0.0185,-0.0105,1.374289528270483e-12,3.0234369621950624e-11,True
+random_100000,full_train,pr_auc,paired bootstrap,0.2442,0.2438,0.0004,-0.004,0.0047,0.858,1.0,False
+random_100000,full_train,roc_auc,DeLong,0.8589,0.8598,-0.0009,-0.0027,0.001,0.37862291359364386,1.0,False
+random_500000,full_train,pr_auc,paired bootstrap,0.2428,0.2438,-0.001,-0.0032,0.0017,0.548,1.0,False
+random_500000,full_train,roc_auc,DeLong,0.8585,0.8598,-0.0012,-0.002,-0.0005,0.0015781990060692132,0.0236729850910382,True
+failure_enriched_10000_0.1,full_train,pr_auc,paired bootstrap,0.2231,0.2438,-0.0206,-0.0298,-0.0102,0.0,0.02,True
+failure_enriched_10000_0.1,full_train,roc_auc,DeLong,0.8555,0.8598,-0.0042,-0.0064,-0.0021,0.00011158696055385724,0.002343326171631002,True
+failure_enriched_10000_0.3,full_train,pr_auc,paired bootstrap,0.2365,0.2438,-0.0073,-0.0156,0.0005,0.068,0.704,False
+failure_enriched_10000_0.3,full_train,roc_auc,DeLong,0.857,0.8598,-0.0028,-0.0049,-0.0007,0.008289318453297395,0.10776113989286613,False
+failure_enriched_10000_0.5,full_train,pr_auc,paired bootstrap,0.2296,0.2438,-0.0141,-0.0212,-0.0069,0.0,0.02,True
+failure_enriched_10000_0.5,full_train,roc_auc,DeLong,0.8575,0.8598,-0.0023,-0.0041,-0.0006,0.009928506301389287,0.11914207561667145,False
+failure_enriched_100000_0.1,full_train,pr_auc,paired bootstrap,0.2423,0.2438,-0.0014,-0.0052,0.0016,0.354,1.0,False
+failure_enriched_100000_0.1,full_train,roc_auc,DeLong,0.8583,0.8598,-0.0015,-0.0024,-0.0005,0.002213555938252316,0.030989783135532425,True
+failure_enriched_100000_0.3,full_train,pr_auc,paired bootstrap,0.2447,0.2438,0.001,-0.0028,0.0039,0.584,1.0,False
+failure_enriched_100000_0.3,full_train,roc_auc,DeLong,0.8591,0.8598,-0.0007,-0.0016,0.0003,0.16597685770386594,1.0,False
+failure_enriched_100000_0.5,full_train,pr_auc,paired bootstrap,0.2403,0.2438,-0.0035,-0.0075,0.0003,0.09,0.8099999999999999,False
+failure_enriched_100000_0.5,full_train,roc_auc,DeLong,0.8592,0.8598,-0.0005,-0.0015,0.0005,0.3090605009844579,1.0,False
+failure_enriched_500000_0.1,full_train,pr_auc,paired bootstrap,0.2407,0.2438,-0.0031,-0.006,0.0001,0.064,0.704,False
+failure_enriched_500000_0.1,full_train,roc_auc,DeLong,0.8596,0.8598,-0.0002,-0.0008,0.0004,0.559598800127181,1.0,False
+nearest_neighbour_10000,full_train,pr_auc,paired bootstrap,0.0286,0.2438,-0.2152,-0.2467,-0.1886,0.0,0.02,True
+nearest_neighbour_10000,full_train,roc_auc,DeLong,0.4962,0.8598,-0.3636,-0.3848,-0.3424,4.7171825804279994e-247,1.13212381930272e-245,True
+nearest_neighbour_100000,full_train,pr_auc,paired bootstrap,0.062,0.2438,-0.1818,-0.2099,-0.1565,0.0,0.02,True
+nearest_neighbour_100000,full_train,roc_auc,DeLong,0.7268,0.8598,-0.133,-0.1447,-0.1212,6.056025185304911e-109,1.3928857926201295e-107,True

@@ -23,6 +23,15 @@ py -3.13 -m venv .venv
 .venv\Scripts\python -m settlefail.cli setup-check --config configs/dev.yaml
 ```
 
+**TabPFN environment (Phase 7 on).** `tabpfn-client` 0.11.2 needs older pandas and
+scikit-learn than the main stack, so it has its own environment, used only for the API calls
+(D-028):
+
+```
+py -3.13 -m venv .venv-tabpfn
+.venv-tabpfn\Scripts\python -m pip install -r requirements-tabpfn.lock.txt
+```
+
 On macOS/Linux use `.venv/bin/python`. The project was built on Python 3.13 (see
 `docs/decisions.md`, D-002); Python 3.11+ is supported.
 
@@ -46,6 +55,9 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `train-reason` | Phase 5: reason model P(reason \| fail), writes `04_reason_model.md` |
 | `calibrate` | Phase 6: Platt vs isotonic on val_cal (day-blocked cross-fitting), thresholds, writes `05_calibration.md` |
 | `explain` | Phase 6: XGBoost TreeSHAP, top-3 features per trade, adds section 4 to `05_calibration.md` |
+| `tabpfn-score` | Phase 7: TabPFN through the API: timing test, the whole train set as one context, context strategies on a val_tune sample, val_cal comparison with calibration; adds section 5 to `03_stage1_results.md`. Resumable: finished API jobs are reused |
+| `tabpfn-score --smoke` | Phase 7: one tiny Prior Labs API call (about 250 dev rows) to confirm access |
+| `tabpfn-score --quote` | Phase 7: price the planned API calls with `estimate_cost` (free; only row counts are sent) |
 | `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).

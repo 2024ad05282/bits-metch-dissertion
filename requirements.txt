@@ -1,6 +1,6 @@
 # Direct dependencies of the settlefail package, pinned after the first install (2026-12-15).
 # The full dependency tree is pinned in requirements.lock.txt.
-# tabpfn-client==0.11.2 is added in Phase 7.
+# tabpfn-client lives in its own environment: requirements-tabpfn.txt (decisions.md D-028).
 pandas==3.1.2
 pyarrow==26.0.1
 numpy==2.5.5

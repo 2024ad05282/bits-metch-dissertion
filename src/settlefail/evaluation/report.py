@@ -1038,8 +1038,15 @@ def build_results_report(cfg: Config) -> Path:
             "**Validation results only.** Every number in this report comes from val_tune "
             "(tuning) or val_cal (evaluation). The test set is scored once, after the "
             "`stage1-freeze` tag (Phase 9, rule 4). The report grows phase by phase: it now holds "
-            "the Phase 4 baselines on **raw, uncalibrated scores**; calibration (Phase 6), "
-            "TabPFN (Phase 7), routing (Phase 8) and the test results (Phase 9) are added later.",
+            "the Phase 4 baselines on **raw, uncalibrated scores** (sections 1-4; their "
+            "calibration is in `05_calibration.md`)"
+            + (
+                " and TabPFN (Phase 7, section 5); routing (Phase 8) and the test results "
+                "(Phase 9) are added later."
+                if (cfg.outputs_dir / "tabpfn" / "tabpfn_summary.json").exists()
+                else "; TabPFN (Phase 7), routing (Phase 8) and the test results (Phase 9) are "
+                "added later."
+            ),
         )
     ]
 
@@ -1307,7 +1314,412 @@ def build_results_report(cfg: Config) -> Path:
         "included). Hardware: `reports/environment.md`.",
         "",
     ]
+    out += _tabpfn_section(cfg)
     return write_text(cfg.reports_dir / "03_stage1_results.md", "\n".join(out))
+
+
+# 5. TabPFN (Phase 7) ---------------------------------------------------------------------
+TABPFN_NAMES = {
+    "tabpfn": "TabPFN (full_train context)",
+    "tabpfn_best": "TabPFN (best selected context)",
+}
+
+
+def _model_label(name: str) -> str:
+    base = name.removesuffix("_cal")
+    label = TABPFN_NAMES.get(base) or MODEL_NAMES.get(base, base)
+    return f"{label}, calibrated (OOF)" if name.endswith("_cal") else label
+
+
+def _grid(metrics: pd.DataFrame, models: list[str], names: list[str]) -> pd.DataFrame:
+    grid = _metric_grid(metrics, models, names)
+    grid["model"] = [_model_label(m) for m in models]
+    return grid
+
+
+def _num(value, fmt: str = ",.0f") -> str:
+    return "" if value is None or pd.isna(value) else format(value, fmt)
+
+
+def _comparison_rows(comp: pd.DataFrame, B: int) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "comparison": [
+                f"{_model_label(a)} - {_model_label(b)}"
+                for a, b in zip(comp["model_a"], comp["model_b"], strict=True)
+            ],
+            "data": comp["data"],
+            "metric": [_metric_name(m) for m in comp["metric"]],
+            "test": comp["test"],
+            "difference [95% CI]": ci(comp, "diff", "lo", "hi"),
+            "p": [_p(v, B) for v in comp["p"]],
+            "p (Holm)": [_p(v, B) for v in comp["p_holm"]],
+        }
+    )
+
+
+def _diff_sentence(comp: pd.DataFrame, a: str, b: str, B: int, alpha: float = 0.05) -> str:
+    row = comp[
+        (comp["model_a"] == a)
+        & (comp["model_b"] == b)
+        & (comp["metric"] == "pr_auc")
+        & (comp["test"] == "paired bootstrap")
+    ]
+    if row.empty:
+        return ""
+    r = row.iloc[0]
+    sig = r["lo"] > 0 or r["hi"] < 0
+    text = (
+        f"{_model_label(a)} - {_model_label(b)}: {r['diff']:+.4f} [{r['lo']:+.4f}, "
+        f"{r['hi']:+.4f}], Holm-adjusted p {_p(r['p_holm'], B, eq=True)}; "
+    )
+    if sig and r["p_holm"] >= alpha:
+        return text + (
+            "the unadjusted 95% CI excludes zero, but after the Holm adjustment over this "
+            f"table the difference is not significant at {alpha:g}."
+        )
+    if sig:
+        return text + f"significant at {alpha:g} after the Holm adjustment."
+    return text + "the 95% CI includes zero."
+
+
+def _tabpfn_section(cfg: Config) -> list[str]:
+    """Section 5 of the results report, from outputs/tabpfn/tabpfn_summary.json and tables."""
+    path = cfg.outputs_dir / "tabpfn" / "tabpfn_summary.json"
+    if not path.exists():
+        return []
+    from settlefail.models.phase7 import strategy_label
+
+    s = read_json(path)
+    B = int(s["bootstrap_B"])
+    tr, vs, jobs = s["train"], s["val_tune_sample"], s["jobs"]
+    versions = s.get("versions") or {}
+    out = ["## 5. TabPFN (Phase 7)", ""]
+    if not s["complete"]:
+        stop = s.get("stopped") or {}
+        out += [
+            f"> **Partial run.** {jobs['finished']} of {jobs['total']} API jobs are finished "
+            f"({len(jobs['pending'])} pending, quoted at {s['tokens']['quoted_pending']:,} "
+            f"tokens). {stop.get('message', '')} Finished jobs are reused when `tabpfn-score` "
+            "runs again, so the missing parts fill in without paying twice.",
+            "",
+        ]
+    max_rows = s.get("max_context_rows")
+    sample_text = (
+        f"a seeded uniform sample of {vs['rows']:,} of the {vs['of']:,} val_tune trades, with "
+        "the same fraction of trades from every settlement day (rule 5)"
+        if vs["sampled"]
+        else f"all {vs['rows']:,} val_tune trades"
+    )
+    st = s["strategies"]
+    out += [
+        "### 5.1 Setup",
+        "",
+        f"- **Model:** TabPFN through the Prior Labs API: `tabpfn-client` "
+        f'{versions.get("tabpfn-client", "?")}, `model_path="{s["model_path"]}"`, '
+        f"{s['n_estimators']} estimators, `random_state` {s['random_state']}, pricing version "
+        f"`{s.get('pricing_version') or '?'}`. Headline call finished "
+        f"{s.get('headline_finished_at') or '(pending)'} (UTC).",
+        "- **Inputs:** the same 20 features as logistic regression and XGBoost, through "
+        "`get_model_inputs()`. The four categorical columns are passed as categorical and "
+        "missing values are left to TabPFN. Only these features and the context labels are "
+        "uploaded: no ids, dates or notional (decisions.md D-028).",
+        f"- **Main configuration, `full_train`:** all {tr['rows']:,} train trades "
+        f"({tr['fails']:,} fails, {pct(tr['fail_rate'])}) form one context, exactly the rows the "
+        "baselines were trained on, so the headline comparison is **equal data**"
+        + (
+            f". The API accepts up to {int(max_rows):,} context rows, so nothing is subsampled "
+            "or split into chunks (decisions.md D-030)."
+            if max_rows
+            else "."
+        ),
+        f"- **Context strategies (selected on val_tune):** {sample_text}, {vs['fails']:,} fails. "
+        f"Random and failure-enriched contexts of {', '.join(f'{k:,}' for k in st['context_sizes'])} "
+        f"train rows (fail shares {', '.join(f'{100 * r:g}%' for r in st['enrichment_rates'])}, "
+        "stratified by month and asset class); nearest-neighbour contexts of "
+        f"{', '.join(f'{k:,}' for k in st['nn_context_sizes'])} rows around each of "
+        f"{st['nn_clusters']} clusters of the scored trades, topped up to at least "
+        f"{100 * st['nn_min_fail_share']:g}% fails. Prior correction (spec formula) maps "
+        "failure-enriched scores back to the train fail rate and topped-up nearest-neighbour "
+        "scores back to the neighbourhood's own fail share (D-030).",
+        "- **One call for val_tune and val_cal:** the headline call scores the val_tune sample "
+        "and all of val_cal together. TabPFN scores every row from the context alone, so "
+        "sharing the call changes no score, and the 2-million-row context is paid for once.",
+        "- **Calibration:** as in Phase 6: the same five day-blocked folds of val_cal, Platt or "
+        "isotonic chosen by out-of-fold Brier, then refit on all of val_cal "
+        "(`models/tabpfn_calibrators.joblib`, `models/tabpfn_calibration.json`).",
+        f"- **CIs:** day-blocked bootstrap, B = {B}; all models in one table share the same "
+        "replicates, so differences are paired.",
+        "",
+    ]
+
+    # 5.2 strategies on val_tune ------------------------------------------------------------
+    strat_path = cfg.tables_dir / "tabpfn_val_tune_strategies.csv"
+    out += ["### 5.2 Context strategies on the val_tune sample", ""]
+    if "full_train" in jobs["pending"] or not strat_path.exists():
+        out += ["Pending: the `full_train` job has not finished yet.", ""]
+    else:
+        tab = pd.read_csv(strat_path)
+        has = "pr_auc" in tab
+        disp = pd.DataFrame(
+            {
+                "strategy": [
+                    strategy_label(n, int(k))
+                    for n, k in zip(tab["strategy"], tab["context_rows"], strict=True)
+                ],
+                "API jobs": tab["contexts"],
+                "context fail share": [
+                    ""
+                    if pd.isna(lo)
+                    else pct(lo, 1)
+                    if abs(hi - lo) < 5e-4
+                    else f"{pct(lo, 1)}-{pct(hi, 1)}"
+                    for lo, hi in zip(
+                        tab.get("fail_share_min", pd.Series(np.nan, index=tab.index)),
+                        tab.get("fail_share_max", pd.Series(np.nan, index=tab.index)),
+                        strict=True,
+                    )
+                ],
+                "tokens": [_num(v) for v in tab.get("tokens", pd.Series(dtype=float))],
+                "PR-AUC [95% CI]": ci(tab, "pr_auc", "pr_auc_lo", "pr_auc_hi") if has else "",
+                "difference to full_train [95% CI]": (
+                    ci(tab, "diff_vs_full", "diff_lo", "diff_hi") if "diff_vs_full" in tab else ""
+                ),
+                "p (Holm)": [_p(v, B) for v in tab["p_holm"]] if "p_holm" in tab else "",
+                "status": tab["status"],
+            }
+        )
+        out += [
+            "Each strategy scores the same val_tune sample; the difference to `full_train` is "
+            "a paired day-blocked bootstrap on PR-AUC (Holm over all strategies, plus DeLong "
+            "rows for ROC-AUC in `tables/tabpfn_val_tune_comparisons.csv`). Tokens are those "
+            "charged by the API.",
+            "",
+            md(disp),
+        ]
+        if (cfg.figures_dir / "tabpfn_strategies_val_tune.png").exists():
+            out.append(
+                fig(
+                    "tabpfn_strategies_val_tune",
+                    "TabPFN context strategies on the val_tune sample, PR-AUC with 95% CIs",
+                )
+            )
+        if "diff_vs_full" in tab:
+            d = tab.dropna(subset=["diff_vs_full"])
+            below = int((d["diff_hi"] < 0).sum())
+            above = int((d["diff_lo"] > 0).sum())
+            out += [
+                f"**Finding.** Of {len(d)} selected-context strategies, {below} have a 95% CI of "
+                f"the difference entirely below zero (worse than `full_train`), {above} entirely "
+                f"above zero, and {len(d) - below - above} include zero. "
+                + (
+                    f"The best strategy on val_tune is "
+                    f"**{strategy_label(s['best_strategy'], tr['rows'])}**"
+                    + (
+                        "; it is the main configuration, so there is no second TabPFN row."
+                        if s["best_strategy"] == "full_train"
+                        else "; it is scored on val_cal as the best selected context "
+                        f"({s.get('best_on_val_cal')})."
+                    )
+                    if s.get("best_strategy")
+                    else "The best strategy is chosen once every strategy has finished."
+                ),
+                "",
+            ]
+        if (
+            tab["strategy"].astype(str).str.startswith("nearest_neighbour").any()
+            and st.get("nn_method", "topup") == "topup"
+        ):
+            out += [
+                "**Note on nearest-neighbour contexts (spec method, decisions.md D-031).** The "
+                "natural neighbourhood of a cluster holds very few fails, so the top-up to "
+                f"{100 * st['nn_min_fail_share']:g}% fails brings in fails from farther away than "
+                "the non-fails. The context then links distance from the cluster centre with "
+                "failure, which can hurt the ranking; read these rows as a test of the spec's "
+                "method, not of local contexts in general.",
+                "",
+            ]
+
+    # 5.3 val_cal raw -----------------------------------------------------------------------
+    out += ["### 5.3 val_cal: TabPFN vs XGBoost and logistic regression (raw scores)", ""]
+    if not s.get("val_cal"):
+        out += ["Pending: the `full_train` job has not finished yet.", ""]
+        return out + _tabpfn_compute(cfg, s)
+    metrics = table(cfg, "tabpfn_val_cal_metrics")
+    present = set(metrics["model"])
+    raw_models = [m for m in ("no_skill", "lr", "xgb", "tabpfn", "tabpfn_best") if m in present]
+    topk = [float(k) for k in cfg["evaluation"]["topk"]]
+    tk = [f"top{100 * k:g}" for k in topk]
+    comp = table(cfg, "tabpfn_val_cal_comparisons")
+    raw_c = comp[comp["scores"] == "raw"]
+    out += [
+        "Rows marked **equal data** compare models that learned from exactly the same train "
+        "rows; **practical** rows compare TabPFN with a smaller selected context.",
+        "",
+        md(_grid(metrics, raw_models, ["pr_auc", "roc_auc", "recall_at_p50"])),
+        md(_grid(metrics, raw_models, [f"{t}_{w}" for t in tk for w in ("capture", "precision")])),
+        fig("tabpfn_val_cal_pr_curves", "Precision-recall curves on val_cal, raw scores"),
+        md(_comparison_rows(raw_c, B)),
+        "Holm adjustment over all rows of this table (one family). "
+        f'"< {1 / B:.2g}" means that no bootstrap replicate crossed zero.',
+        "",
+        "**Finding.** "
+        + " ".join(
+            t
+            for t in (
+                _diff_sentence(raw_c, "tabpfn", "xgb", B, float(cfg["evaluation"]["alpha"])),
+                _diff_sentence(raw_c, "tabpfn", "lr", B, float(cfg["evaluation"]["alpha"])),
+                _diff_sentence(raw_c, "tabpfn_best", "xgb", B, float(cfg["evaluation"]["alpha"])),
+            )
+            if t
+        ),
+        "",
+    ]
+
+    # 5.4 calibration ---------------------------------------------------------------------
+    sel = table(cfg, "tabpfn_calibration_selection")
+    cal_models = [m for m in ("lr_cal", "xgb_cal", "tabpfn_cal", "tabpfn_best_cal") if m in present]
+    cal_c = comp[comp["scores"] != "raw"]
+    thr = table(cfg, "tabpfn_val_cal_thresholds")
+    thr = thr[thr["model"].str.startswith("tabpfn")]
+    out += [
+        "### 5.4 Calibration of TabPFN and calibrated comparison",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "model": [_model_label(m) for m in sel["model"]],
+                    "method": sel["method"],
+                    "OOF Brier (6 decimals)": sel["oof_brier"].map(lambda v: f"{v:.6f}"),
+                    "selected": sel["selected"].map({True: "yes", False: ""}),
+                }
+            )
+        ),
+        md(
+            _grid(
+                metrics,
+                [m.removesuffix("_cal") for m in cal_models if m.startswith("tabpfn")],
+                ["brier", "ece_mass", "ece_width"],
+            )
+        ),
+        "The rows above are TabPFN's raw probabilities; the calibrated (out-of-fold) scores of "
+        "all three models follow. Logistic regression and XGBoost are the Phase 6 OOF scores.",
+        "",
+        md(_grid(metrics, cal_models, ["brier", "ece_mass", "ece_width", "pr_auc", "roc_auc"])),
+        md(_comparison_rows(cal_c, B)),
+        fig("tabpfn_reliability", "TabPFN reliability on val_cal, before and after calibration"),
+        "Thresholds for test, chosen on the calibrated (OOF) val_cal scores; in-sample, so "
+        "**optimistic**:",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "model": [_model_label(m) for m in thr["model"]],
+                    "rule": thr["rule"],
+                    "threshold": [
+                        f"{t:.4f}" if np.isfinite(t) else "none reaches precision 0.5"
+                        for t in thr["threshold"]
+                    ],
+                    "precision [95% CI]": ci(thr, "precision", "precision_lo", "precision_hi"),
+                    "recall [95% CI]": ci(thr, "recall", "recall_lo", "recall_hi"),
+                    "F1 [95% CI]": ci(thr, "f1", "f1_lo", "f1_hi"),
+                    "balanced accuracy": thr["balanced_accuracy"],
+                }
+            )
+        ),
+    ]
+    return out + _tabpfn_compute(cfg, s)
+
+
+def _tabpfn_compute(cfg: Config, s: dict) -> list[str]:
+    jobs_path = cfg.tables_dir / "tabpfn_jobs.csv"
+    if not jobs_path.exists():
+        return []
+    jobs = pd.read_csv(jobs_path)
+    agg = (
+        jobs.groupby("group", sort=False)
+        .agg(
+            scored=("scored", "first"),
+            jobs=("job", "size"),
+            finished=("status", lambda v: int((v != "pending").sum())),
+            context_rows=("context_rows", "max"),
+            scored_rows=("scored_rows", "sum"),
+            quoted=("quoted_tokens", "sum"),
+            used=("tokens_used", "sum"),
+            fit=("fit_seconds", "sum"),
+            predict=("predict_seconds", "sum"),
+            peak=("worker_peak_mem_mb", "max"),
+        )
+        .reset_index()
+    )
+    agg["ms"] = 1e6 * agg["predict"] / agg["scored_rows"]
+    agg.loc[agg["finished"] < agg["jobs"], "ms"] = np.nan
+    out = [
+        "### 5.5 Compute and API usage",
+        "",
+        "One row per context strategy (nearest-neighbour: one API job per cluster). Fit and "
+        "predict times are **API wall-clock times** measured by the client, including upload, "
+        "network and the server's queue, so they are not comparable with the local timings of "
+        "section 4. Peak memory is the client process only; the model runs on Prior Labs' "
+        "servers. Every call is in `outputs/tabpfn_usage.csv`.",
+        "",
+        md(
+            pd.DataFrame(
+                {
+                    "context": agg["group"],
+                    "scored": agg["scored"],
+                    "jobs finished": [
+                        f"{f} of {n}" for f, n in zip(agg["finished"], agg["jobs"], strict=True)
+                    ],
+                    "context rows": [_num(v) for v in agg["context_rows"]],
+                    "rows scored": [_num(v) for v in agg["scored_rows"]],
+                    "tokens quoted": [_num(v) for v in agg["quoted"]],
+                    "tokens charged": [_num(v) for v in agg["used"]],
+                    "fit s": [_num(v, ".1f") for v in agg["fit"]],
+                    "predict s": [_num(v, ".1f") for v in agg["predict"]],
+                    "predict ms per 1,000 trades": [_num(v, ".1f") for v in agg["ms"]],
+                    "client peak memory (MB)": [_num(v, ".0f") for v in agg["peak"]],
+                }
+            )
+        ),
+        f"Tokens charged so far: {s['tokens']['charged_all_jobs']:,} "
+        f"(this run: {s['tokens']['charged_this_run']:,}); still quoted for pending jobs: "
+        f"{s['tokens']['quoted_pending']:,}.",
+        "",
+    ]
+    t = s.get("timing_test")
+    if t:
+        line = (
+            f"**Timing test** (before the first full-train call): a {t['context_rows']:,}-row "
+            f"context scoring {t['scored_rows']:,} rows took {t['fit_seconds']:.1f} s to fit and "
+            f"{t['predict_seconds']:.1f} s to predict, charged "
+            f"{_num(t.get('tokens_used'))} tokens (quoted {_num(t.get('quoted_tokens'))})."
+        )
+        ex, ac = t.get("headline_extrapolated"), t.get("headline_actual")
+        if ex:
+            line += (
+                f" Extrapolated for the headline call (fit time in proportion to context rows, "
+                f"predict time to quoted tokens): fit about {ex['fit_seconds']:.0f} s, predict "
+                f"about {ex['predict_seconds']:.0f} s"
+            )
+            line += (
+                f"; measured: fit {ac['fit_seconds']:.0f} s, predict {ac['predict_seconds']:.0f} s."
+                if ac
+                else "."
+            )
+        out += [line, ""]
+    out += [
+        "### 5.6 Reproducibility",
+        "",
+        "TabPFN runs on Prior Labs' servers. `v4_default` can change on the server without a "
+        "new client version, so a later rerun may not reproduce these scores exactly: a threat "
+        "to validity. Each job folder (`outputs/tabpfn/jobs/`) keeps the inputs sent, the "
+        "probabilities returned and `result.json` with the client version, `model_path`, "
+        "`n_estimators`, `random_state`, the pricing version, the quote, the tokens charged and "
+        "the time.",
+        "",
+    ]
+    return out
 
 
 # --------------------------------------------------------------------------------------

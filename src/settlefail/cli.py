@@ -251,6 +251,128 @@ def explain(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         run.log_metrics(max_additivity_error=summary["max_additivity_error"])
 
 
+@app.command("tabpfn-score")
+def tabpfn_score(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    smoke: Annotated[
+        bool, typer.Option("--smoke", help="Tiny access test: about 250 dev rows, one API call.")
+    ] = False,
+    quote: Annotated[
+        bool,
+        typer.Option("--quote", help="Price the planned API calls (free: only row counts sent)."),
+    ] = False,
+    strategies: Annotated[
+        str | None,
+        typer.Option(
+            "--strategies",
+            help="Comma-separated subset of tabpfn.strategies for this run (e.g. "
+            "full_train,random,failure_enriched); recorded in the run manifest.",
+        ),
+    ] = None,
+    nn_method: Annotated[
+        str | None,
+        typer.Option("--nn-method", help="Override tabpfn_runtime.nn_method: topup or radius."),
+    ] = None,
+) -> None:
+    """Phase 7: TabPFN through the Prior Labs API (runs in .venv-tabpfn, D-028)."""
+    cfg = _init(config)
+    if nn_method:
+        if nn_method not in ("topup", "radius"):
+            log.error("--nn-method must be topup or radius (got %s)", nn_method)
+            raise typer.Exit(code=2)
+        data = cfg.to_dict()
+        data["tabpfn_runtime"]["nn_method"] = nn_method
+        cfg = Config(data, source=cfg.source, root=cfg.root)
+        log.info("Nearest-neighbour method for this run: %s", nn_method)
+    if strategies:
+        chosen = [s.strip() for s in strategies.split(",") if s.strip()]
+        unknown = sorted(set(chosen) - set(cfg["tabpfn"]["strategies"]))
+        if unknown or "full_train" not in chosen:
+            log.error("--strategies must include full_train and come from %s (got %s)",
+                      cfg["tabpfn"]["strategies"], chosen)  # fmt: skip
+            raise typer.Exit(code=2)
+        data = cfg.to_dict()
+        data["tabpfn"]["strategies"] = chosen
+        cfg = Config(data, source=cfg.source, root=cfg.root)
+        log.info("Strategies for this run: %s", ", ".join(chosen))
+    if quote:
+        from settlefail.models.tabpfn import TabPFNCheckpoint, quote_costs
+        from settlefail.utils.io import df_to_markdown
+
+        try:
+            table = quote_costs(cfg)
+        except TabPFNCheckpoint as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=3) from exc
+        typer.echo(df_to_markdown(table, digits=1))
+        return
+    from settlefail.data.load import split_path
+    from settlefail.models.tabpfn import TabPFNCheckpoint, run_smoke
+    from settlefail.utils.manifest import RunContext
+
+    if not smoke:
+        from settlefail.evaluation.report import build_results_report
+        from settlefail.models import baselines, phase6
+        from settlefail.models.phase7 import run_tabpfn, summary_path
+
+        with RunContext(cfg, "tabpfn-score") as run:
+            run.add_inputs(
+                *(split_path(cfg, s) for s in ("train", "val_tune", "val_cal")),
+                baselines.score_path(cfg, "val_cal"),
+                phase6.calibrated_path(cfg),
+                cfg.models_dir / "preprocessor.joblib",
+            )
+            try:
+                summary = run_tabpfn(cfg)
+            except TabPFNCheckpoint as exc:
+                log.error("%s", exc)
+                raise typer.Exit(code=3) from exc
+            run.add_outputs(summary_path(cfg), build_results_report(cfg))
+            vc = summary.get("val_cal") or {}
+            run.log_metrics(
+                complete=summary["complete"],
+                jobs_finished=summary["jobs"]["finished"],
+                jobs_total=summary["jobs"]["total"],
+                tokens_this_run=summary["tokens"]["charged_this_run"],
+                best_strategy=summary["best_strategy"],
+                **{f"val_cal_pr_auc_{m}": v for m, v in (vc.get("pr_auc") or {}).items()},
+            )
+            if not summary["complete"]:
+                log.warning(
+                    "Partial run: %d of %d TabPFN jobs finished. %s",
+                    summary["jobs"]["finished"],
+                    summary["jobs"]["total"],
+                    (summary.get("stopped") or {}).get("message", ""),
+                )
+        return
+
+    with RunContext(cfg, "tabpfn-score-smoke") as run:
+        run.add_inputs(split_path(cfg, "train"), split_path(cfg, "val_tune"))
+        try:
+            summary = run_smoke(cfg)
+        except TabPFNCheckpoint as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=3) from exc
+        run.add_outputs(cfg.outputs_dir / "tabpfn" / "smoke_result.json")
+        run.log_metrics(
+            status=summary["status"],
+            model_path=summary["model_path"],
+            client=summary["versions"]["tabpfn-client"],
+            fit_s=summary["calls"][0]["seconds"],
+            predict_s=summary["calls"][1]["seconds"],
+            tokens_used=summary["tokens_used"],
+        )
+        log.info(
+            "TabPFN smoke test ok: fit %.1f s, predict %.1f s, tokens used %s, "
+            "P(fail) range %.4f-%.4f",
+            summary["calls"][0]["seconds"],
+            summary["calls"][1]["seconds"],
+            summary["tokens_used"],
+            summary["p_fail_min"],
+            summary["p_fail_max"],
+        )
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""
