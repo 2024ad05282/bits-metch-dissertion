@@ -58,6 +58,7 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `tabpfn-score` | Phase 7: TabPFN through the API: timing test, the whole train set as one context, context strategies on a val_tune sample, val_cal comparison with calibration; adds section 5 to `03_stage1_results.md`. Resumable: finished API jobs are reused |
 | `tabpfn-score --smoke` | Phase 7: one tiny Prior Labs API call (about 250 dev rows) to confirm access |
 | `tabpfn-score --quote` | Phase 7: price the planned API calls with `estimate_cost` (free; only row counts are sent) |
+| `route` | Phase 8: segment routing on val_cal (asset class x counterparty type, plus cold start): each segment goes to XGBoost or TabPFN from the calibrated scores; writes `models/routing.json`, `routed_val_cal.parquet` and section 6 of `03_stage1_results.md`. No API calls |
 | `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).

@@ -13,7 +13,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 5 | Reason model | [x] | [x] | [x] |
 | 6 | Calibration and explanations | [x] | [x] | [x] |
 | 7 | TabPFN through the API, context selection | [x] | [x] | [x] |
-| 8 | Segment routing | [ ] | [ ] | [ ] |
+| 8 | Segment routing | [x] | [x] | [x] |
 | 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [ ] | [ ] | [ ] |
 | 10 | TabPFN vs XGBoost study (D4) | [ ] | [ ] | [ ] |
 | 11 | Wrap-up | [ ] | [ ] | [ ] |
@@ -89,4 +89,10 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   0.60); its val_cal call cost 227,177 tokens, against 3,289,359 for the headline call (which also
   scored the val_tune sample). 5,838,048 tokens charged in all.
   Decisions D-030 and D-031. 113 tests passing.
-  Next: Phase 8 (segment routing).
+- 2026-12-16 · Phase 8 done: `route` command and section 6 of `reports/03_stage1_results.md`.
+  26 segments (asset class x counterparty type, plus cold start: 1,255 val_cal trades). Calibrated
+  OOF scores; N = 751 chosen on val_cal; 10 segments (7.9% of val_cal trades) go to TabPFN, one of
+  them (`etf x custodian`) also by rule (b). Routed PR-AUC 0.2442 vs 0.2438 for XGBoost alone,
+  +0.0004 [-0.0001, 0.0010], Holm p = 1 (in-sample; the spread across N is within noise).
+  `models/routing.json` holds the rule for test. Decision D-032. 116 tests passing.
+  Next: Phase 9 (evaluation harness, freeze, one-time test run: ask the student first).

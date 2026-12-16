@@ -1041,7 +1041,10 @@ def build_results_report(cfg: Config) -> Path:
             "the Phase 4 baselines on **raw, uncalibrated scores** (sections 1-4; their "
             "calibration is in `05_calibration.md`)"
             + (
-                " and TabPFN (Phase 7, section 5); routing (Phase 8) and the test results "
+                ", TabPFN (Phase 7, section 5) and segment routing (Phase 8, section 6); the "
+                "test results (Phase 9) are added later."
+                if (cfg.outputs_dir / "routing" / "routing_summary.json").exists()
+                else " and TabPFN (Phase 7, section 5); routing (Phase 8) and the test results "
                 "(Phase 9) are added later."
                 if (cfg.outputs_dir / "tabpfn" / "tabpfn_summary.json").exists()
                 else "; TabPFN (Phase 7), routing (Phase 8) and the test results (Phase 9) are "
@@ -1315,6 +1318,7 @@ def build_results_report(cfg: Config) -> Path:
         "",
     ]
     out += _tabpfn_section(cfg)
+    out += _routing_section(cfg)
     return write_text(cfg.reports_dir / "03_stage1_results.md", "\n".join(out))
 
 
@@ -1629,6 +1633,163 @@ def _tabpfn_section(cfg: Config) -> list[str]:
         ),
     ]
     return out + _tabpfn_compute(cfg, s)
+
+
+# 6. Segment routing (Phase 8) --------------------------------------------------------------
+ROUTE_NAMES = {"routed": "Routed (XGBoost or TabPFN per segment)", "tabpfn": "TabPFN"}
+
+
+def _route_label(name: str) -> str:
+    return ROUTE_NAMES.get(name) or MODEL_NAMES.get(name, name)
+
+
+def _n_spread_sentence(curve: pd.DataFrame, metrics: pd.DataFrame) -> str:
+    lo, hi = float(curve["pr_auc"].min()), float(curve["pr_auc"].max())
+    row = metrics[(metrics["model"] == "xgb") & (metrics["metric"] == "pr_auc")]
+    text = (
+        f"Across the {len(curve)} candidates the routed PR-AUC ranges from {lo:.4f} to "
+        f"{hi:.4f} (spread {hi - lo:.4f})."
+    )
+    if row.empty:
+        return text
+    width = float(row["hi"].iloc[0] - row["lo"].iloc[0])
+    if hi - lo < width:
+        text += (
+            f" The 95% CI of XGBoost's PR-AUC alone is {width:.4f} wide, so the spread is "
+            "within sampling noise: N is weakly determined, and the in-sample gain of the "
+            "chosen N is not by itself evidence that routing helps."
+        )
+    return text
+
+
+def _routing_section(cfg: Config) -> list[str]:
+    """Section 6 of the results report, from outputs/routing/routing_summary.json and tables."""
+    path = cfg.outputs_dir / "routing" / "routing_summary.json"
+    if not path.exists():
+        return []
+    s = read_json(path)
+    B, N, ci_r = int(s["bootstrap_B"]), int(s["N"]), float(s["ci"])
+    cold = s["cold_start"]
+    seg = table(cfg, "routing_table")
+    curve = table(cfg, "routing_n_selection")
+    metrics = table(cfg, "routing_val_cal_metrics")
+    comp = table(cfg, "routing_val_cal_comparisons")
+    topk = [float(k) for k in cfg["evaluation"]["topk"]]
+    tk = [f"top{100 * k:g}" for k in topk]
+    models = [
+        m for m in ("no_skill", "lr", "xgb", "tabpfn", "routed") if m in set(metrics["model"])
+    ]
+
+    def grid(names: list[str]) -> pd.DataFrame:
+        g = _metric_grid(metrics, models, names)
+        g["model"] = [_route_label(m) for m in models]
+        return g
+
+    def yes(v) -> str:
+        return "yes" if bool(v) else ""
+
+    seg_disp = pd.DataFrame(
+        {
+            "segment": seg["segment"],
+            "train trades": [_num(v) for v in seg["train_rows"]],
+            "train fails": [_num(v) for v in seg["train_fails"]],
+            "val_cal trades": [_num(v) for v in seg["val_rows"]],
+            "val_cal fails": [_num(v) for v in seg["val_fails"]],
+            "PR-AUC XGBoost": [_num(v, ".4f") for v in seg["pr_auc_xgb"]],
+            "PR-AUC TabPFN": [_num(v, ".4f") for v in seg["pr_auc_tabpfn"]],
+            f"difference [{100 * ci_r:.0f}% CI]": [
+                "" if pd.isna(d) else fmt_ci(d, lo, hi, 4)
+                for d, lo, hi in zip(seg["diff"], seg["diff_lo"], seg["diff_hi"], strict=True)
+            ],
+            f"(a) < {N:,} train fails": [yes(v) for v in seg["rule_a_few_train_fails"]],
+            "(b) TabPFN better": [yes(v) for v in seg["rule_b_tabpfn_better"]],
+            "route": [_route_label(r) for r in seg["route"]],
+        }
+    )
+    curve_disp = pd.DataFrame(
+        {
+            "N": [_num(v) for v in curve["N"]],
+            "segments to TabPFN": curve["segments_to_tabpfn"],
+            "val_cal trades to TabPFN": [
+                f"{n:,} ({pct(sh, 1)})"
+                for n, sh in zip(curve["trades_to_tabpfn"], curve["share_to_tabpfn"], strict=True)
+            ],
+            "routed PR-AUC": [f"{v:.4f}" for v in curve["pr_auc"]],
+            "chosen": ["yes" if n == N else "" for n in curve["N"]],
+        }
+    )
+    comp_disp = pd.DataFrame(
+        {
+            "comparison": [
+                f"{_route_label(a)} - {_route_label(b)}"
+                for a, b in zip(comp["model_a"], comp["model_b"], strict=True)
+            ],
+            "metric": [_metric_name(m) for m in comp["metric"]],
+            "test": comp["test"],
+            "difference [95% CI]": ci(comp, "diff", "lo", "hi"),
+            "p": [_p(v, B) for v in comp["p"]],
+            "p (Holm)": [_p(v, B) for v in comp["p_holm"]],
+        }
+    )
+    rule_b = s.get("rule_b_segments") or []
+    out = [
+        "## 6. Segment routing (Phase 8)",
+        "",
+        "### 6.1 Rule",
+        "",
+        f"- **Segments:** {' x '.join(f'`{c}`' for c in s['segment_cols'])} for trades of "
+        "counterparties seen in train, plus one `cold_start` segment for counterparties not "
+        f"seen in train ({cold['val_rows']:,} val_cal trades, {cold['val_fails']:,} fails, "
+        f"{cold['counterparties']:,} counterparties). The flag needs only the list of train "
+        "counterparties, so it is known at prediction time; `cpty_id` never reaches a model.",
+        "- **Scores:** the calibrated out-of-fold val_cal scores of Phase 6 (XGBoost) and "
+        "Phase 7 (TabPFN, `full_train` context). Calibrate first, then route.",
+        f"- **Route to TabPFN** if (a) the segment has fewer than N train fails, or (b) "
+        f"TabPFN's PR-AUC in the segment beats XGBoost's with the paired day-blocked bootstrap "
+        f"{100 * ci_r:.0f}% CI of the difference above zero and at least "
+        f"{s['min_val_fails']} val_cal fails. Otherwise XGBoost; a segment never seen on "
+        "val_cal goes to XGBoost (`models/routing.json`).",
+        f"- **N = {N:,}**, chosen on val_cal as the candidate with the highest routed PR-AUC "
+        "(ties: the smallest N, which sends the fewest trades to the API).",
+        "- **In-sample.** The rule and N are fitted on val_cal and evaluated on val_cal, so the "
+        "routed numbers below are **optimistic**; the test set (Phase 9) is the honest check.",
+        "",
+        "### 6.2 Routing table",
+        "",
+        md(seg_disp),
+        f"Segments meeting rule (b): {', '.join(f'`{x}`' for x in rule_b) or 'none'}. "
+        f"Result: {s['segments_to_tabpfn']} of {s['segments']} segments, "
+        f"{s['trades_to_tabpfn']:,} val_cal trades ({pct(s['share_to_tabpfn'], 1)}), go to "
+        "TabPFN.",
+        "",
+        fig("routing_segments", "Per-segment PR-AUC difference TabPFN - XGBoost on val_cal"),
+        "### 6.3 Choice of N",
+        "",
+        md(curve_disp),
+        _n_spread_sentence(curve, metrics),
+        "",
+        fig("routing_n_curve", "Routed val_cal PR-AUC for each candidate N"),
+        "### 6.4 Routed vs single models on val_cal (calibrated scores, in-sample)",
+        "",
+        md(grid(["pr_auc", "roc_auc", "recall_at_p50", "brier"])),
+        md(grid([f"{t}_{w}" for t in tk for w in ("capture", "precision")])),
+        md(comp_disp),
+        "Holm adjustment over all rows of this table (one family); all rows are equal data "
+        "(every model learned from the same train trades).",
+        "",
+    ]
+    rows = comp[(comp["metric"] == "pr_auc")]
+    if not rows.empty:
+        parts = []
+        for _, r in rows.iterrows():
+            sig = r["lo"] > 0 or r["hi"] < 0
+            parts.append(
+                f"{_route_label(r['model_a'])} - {_route_label(r['model_b'])}: "
+                f"{r['diff']:+.4f} [{r['lo']:+.4f}, {r['hi']:+.4f}], Holm-adjusted p "
+                f"{_p(r['p_holm'], B, eq=True)} (CI {'excludes' if sig else 'includes'} zero)."
+            )
+        out += ["**Finding (PR-AUC).** " + " ".join(parts), ""]
+    return out
 
 
 def _tabpfn_compute(cfg: Config, s: dict) -> list[str]:

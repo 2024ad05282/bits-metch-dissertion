@@ -624,3 +624,24 @@ unless stated.
 - **Reason:** The spec defines the strategy; the student chose the defaults; the radius variant
   did not beat the simpler random contexts in dev, so it would not change the selected strategy.
 
+### D-032 · 2026-12-16 · Phase 8 · Segment routing details
+- **Decision:**
+  - **Segments:** `asset_class x cpty_type` (`routing.segment_cols`), plus `cold_start` for
+    counterparties not among the train counterparties. The flag needs only the saved list of
+    train counterparty ids (`models/routing.json`), so it is known at prediction time;
+    `cpty_id` is read for this flag only and never reaches a model (rule 1).
+  - **Scores:** the calibrated out-of-fold val_cal scores (Phase 6 for XGBoost, Phase 7 for
+    TabPFN `full_train`), as the spec says "calibrate each model first, then route".
+  - **Rule (b):** paired day-blocked bootstrap (the same replicates as every other val_cal
+    table) of the PR-AUC difference inside the segment, 90% percentile interval
+    (`routing.ci`), and at least 30 val_cal fails (`routing.min_val_fails`).
+  - **N:** every value at which the routing changes is tried (0 and each segment's train fails
+    + 1); the one with the highest routed val_cal PR-AUC wins, ties to the smallest N (fewest
+    trades sent to the API). A segment not seen on val_cal goes to XGBoost.
+  - **Reporting:** the routed val_cal numbers are labelled in-sample (rule and N are fitted on
+    val_cal); the report also states the spread of the routed PR-AUC across N next to the
+    width of XGBoost's CI.
+- **Alternatives:** choosing N by cross-fitting over val_cal days (more honest but not in the
+  spec); routing on raw scores; a minimum number of val_cal trades instead of fails.
+- **Reason:** follows the spec's rule literally; the ties rule keeps API usage on test low; the
+  in-sample label and the spread sentence keep the reader from over-reading a fitted gain.

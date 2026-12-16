@@ -113,7 +113,9 @@ explain:
   top_n: 3
   beeswarm_sample_rows: 5000
 routing:
-  segment_cols: [asset_class, cpty_type]
+  segment_cols: [asset_class, cpty_type]   # plus cold_start: counterparty unseen in train
+  ci: 0.90                       # rule (b): paired day-blocked bootstrap interval of the PR-AUC difference
+  min_val_fails: 30              # rule (b) needs at least this many val_cal fails in the segment
 tabpfn_runtime:                  # D-028: the API client runs in its own environment
   venv: .venv-tabpfn
   worker_timeout_s: 14400        # above the client's own upload (7,200 s) and polling (7,200 s) timeouts

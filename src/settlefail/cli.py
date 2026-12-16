@@ -373,6 +373,52 @@ def tabpfn_score(
         )
 
 
+@app.command("route")
+def route(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 8: route segments to XGBoost or TabPFN on val_cal (calibrated scores, no API)."""
+    cfg = _init(config)
+    from settlefail.data.load import split_path
+    from settlefail.evaluation.report import build_results_report
+    from settlefail.models import phase6, phase7
+    from settlefail.models.routing import run_routing, score_path, summary_path
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "route") as run:
+        run.add_inputs(
+            split_path(cfg, "train"),
+            split_path(cfg, "val_cal"),
+            phase6.calibrated_path(cfg),
+            phase7.score_path(cfg, "val_cal"),
+        )
+        try:
+            summary = run_routing(cfg)
+        except FileNotFoundError as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=2) from exc
+        run.add_outputs(
+            score_path(cfg),
+            summary_path(cfg),
+            cfg.models_dir / "routing.json",
+            build_results_report(cfg),
+        )
+        run.log_metrics(
+            N=summary["N"],
+            segments_to_tabpfn=summary["segments_to_tabpfn"],
+            share_to_tabpfn=summary["share_to_tabpfn"],
+            **{f"val_cal_pr_auc_{m}": v for m, v in summary["pr_auc"].items()},
+        )
+        log.info(
+            "Routing: N = %d, %d segments and %.1f%% of val_cal trades to TabPFN; "
+            "routed PR-AUC %.4f vs XGBoost %.4f vs TabPFN %.4f (calibrated, in-sample)",
+            summary["N"],
+            summary["segments_to_tabpfn"],
+            100 * summary["share_to_tabpfn"],
+            summary["pr_auc"]["routed"],
+            summary["pr_auc"]["xgb"],
+            summary["pr_auc"]["tabpfn"],
+        )
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""
