@@ -419,6 +419,169 @@ def route(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         )
 
 
+@app.command("evaluate")
+def evaluate(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    final: Annotated[
+        bool,
+        typer.Option(
+            "--final",
+            help="The one-time test evaluation (needs the stage1-freeze tag; checkpoint 4).",
+        ),
+    ] = False,
+    quote: Annotated[
+        bool,
+        typer.Option(
+            "--quote", help="With --final: price the TabPFN test jobs (free) and stop; no label."
+        ),
+    ] = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="With --final: run again although the lock exists.")
+    ] = False,
+    reason: Annotated[
+        str | None,
+        typer.Option("--reason", help="Why --force is needed; appended to docs/decisions.md."),
+    ] = None,
+) -> None:
+    """Phase 9: the evaluation harness on val_cal; --final for the one-time test evaluation."""
+    cfg = _init(config)
+    from settlefail.data.load import split_path
+    from settlefail.evaluation import phase9
+    from settlefail.evaluation.report import build_results_report
+    from settlefail.models.tabpfn import TabPFNCheckpoint
+    from settlefail.utils.io import df_to_markdown
+    from settlefail.utils.manifest import RunContext
+
+    if (quote or force or reason) and not final:
+        log.error("--quote, --force and --reason go with --final")
+        raise typer.Exit(code=2)
+    models = [
+        cfg.models_dir / f
+        for f in (
+            "preprocessor.joblib",
+            "logreg.joblib",
+            "xgb.ubj",
+            "calibrators.joblib",
+            "thresholds.json",
+            "tabpfn_calibrators.joblib",
+            "tabpfn_calibration.json",
+            "routing.json",
+        )
+    ]
+    if not final:
+        with RunContext(cfg, "evaluate") as run:
+            run.add_inputs(split_path(cfg, "val_cal"), *models)
+            try:
+                s = phase9.run_validation(cfg)
+            except FileNotFoundError as exc:
+                log.error("%s", exc)
+                raise typer.Exit(code=2) from exc
+            run.add_outputs(phase9.summary_path(cfg, "val_cal"), build_results_report(cfg))
+            run.log_metrics(
+                rescoring_max_abs_diff=max(s["rescoring_check"].values()),
+                **{f"val_cal_pr_auc_{m}": v for m, v in s["pr_auc"]["sample"].items()},
+            )
+        log.info(
+            "Phase 9 dry run on val_cal done (no test label read). The one-time test run is "
+            "`evaluate --final`, after the stage1-freeze tag."
+        )
+        return
+
+    if quote:
+        try:
+            s = phase9.run_final(cfg, quote_only=True)
+        except TabPFNCheckpoint as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=3) from exc
+        info = s["tabpfn"]
+        jobs = info.get("jobs")
+        if jobs is not None:
+            cols = ["job", "scored", "context_rows", "scored_rows", "status", "quoted_tokens"]
+            typer.echo(df_to_markdown(jobs[cols], digits=0))
+        b = info.get("budget") or {}
+        log.info(
+            "Test: %s trades; comparison sample %s; routed to TabPFN %s; TabPFN would score %s",
+            f"{info['test_rows']:,}",
+            f"{info['sample_rows']:,}",
+            f"{info['routed_rows']:,}",
+            f"{info['tabpfn_rows']:,}",
+        )
+        if b:
+            log.info(
+                "Quoted %s tokens for %d pending jobs; account usage %s of %s (remaining %s; "
+                "checkpoint 6 above %s); logged today %s of the daily %s",
+                f"{b['quoted_tokens']:,}",
+                b["pending_jobs"],
+                b["used"],
+                b["limit"],
+                b["remaining"],
+                b["ask_above"],
+                f"{b['logged_today']:,}",
+                f"{b['daily_limit']:,}",
+            )
+        else:
+            log.info("Every TabPFN test job is already finished: nothing to pay.")
+        return
+
+    with RunContext(cfg, "evaluate-final") as run:
+        run.add_inputs(*(split_path(cfg, sp) for sp in ("train", "test")), *models)
+        try:
+            s = phase9.run_final(cfg, force=force, reason_text=reason)
+        except phase9.LockError as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=4) from exc
+        except TabPFNCheckpoint as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=3) from exc
+        except FileNotFoundError as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=2) from exc
+        if not s.get("complete"):
+            stop = s.get("stopped") or {}
+            log.warning(
+                "Stopped before any test label was read (%s): %s",
+                stop.get("reason"),
+                stop.get("message"),
+            )
+            run.log_metrics(complete=False, stopped=stop.get("reason"))
+            raise typer.Exit(code=5)
+        run.add_outputs(
+            phase9.lock_path(cfg),
+            phase9.summary_path(cfg, "test"),
+            phase9.test_scores_path(cfg),
+            build_results_report(cfg),
+        )
+        run.log_metrics(
+            complete=True,
+            tokens_this_run=(s.get("tabpfn") or {}).get("tokens_this_run"),
+            **{f"test_sample_pr_auc_{m}": v for m, v in s["pr_auc"]["sample"].items()},
+            **{f"test_full_pr_auc_{m}": v for m, v in s["pr_auc"]["full"].items()},
+        )
+    log.info("One-time test evaluation complete; lock written to %s", phase9.lock_path(cfg))
+
+
+@app.command("export-stage2")
+def export_stage2(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 9: the Stage 2 contract files (val_cal; test after `evaluate --final`)."""
+    cfg = _init(config)
+    from settlefail.evaluation import phase9, stage2
+    from settlefail.utils.manifest import RunContext
+
+    with RunContext(cfg, "export-stage2") as run:
+        try:
+            summary = stage2.export(cfg)
+        except (FileNotFoundError, phase9.LockError) as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=2) from exc
+        outputs = [stage2.schema_path(cfg), stage2.contract_doc_path(cfg)]
+        for split in summary["splits"]:
+            outputs += [stage2.scores_path(cfg, split), stage2.labels_path(cfg, split)]
+        run.add_outputs(*outputs)
+        run.log_metrics(splits=list(summary["splits"]), test_exported=summary["test_exported"])
+    if not summary["test_exported"]:
+        log.info("Test contract files follow after `evaluate --final` (they read test labels).")
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""

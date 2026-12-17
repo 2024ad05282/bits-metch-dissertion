@@ -645,3 +645,68 @@ unless stated.
   spec); routing on raw scores; a minimum number of val_cal trades instead of fails.
 - **Reason:** follows the spec's rule literally; the ties rule keeps API usage on test low; the
   in-sample label and the spread sentence keep the reader from over-reading a fitted gain.
+
+### D-033 · 2026-12-17 · Phase 9 · The one-time test evaluation: comparison sample, TabPFN calls and guards
+- **Decision:**
+  - **Comparison sample:** 100,000 test trades (`tabpfn.eval_sample_rows`), drawn with seed
+    `[42, 90]` so that every settlement day gives the same fraction of its trades
+    (largest-remainder allocation, as in Phase 7). Every comparison that involves TabPFN uses
+    these rows; LR, XGBoost and the routed model are also reported on all 551,978 test trades.
+  - **TabPFN calls on test (free quote, 2026-12-17):**
+    - one call with the `full_train` context (2,043,690 rows) scores the sample plus every trade
+      of the segments routed to TabPFN (46,704 trades; 138,328 in all): 2,553,916 tokens;
+    - the best selected context of Phase 7 (`failure_enriched_100000_0.3`) scores the sample:
+      88,362 tokens. Its rows are rebuilt with the Phase 7 code and seed and checked row for row
+      against the context Phase 7 sent for val_cal (the run stops if they differ).
+    - In all 2,642,278 tokens, against 9,483,291 left of the 20,000,000 account limit
+      (checkpoint 6 starts at 4,741,646) and 0 used today of the daily 5,000,000.
+  - **The full test set was priced and not chosen:** `full_train` -> all 551,978 test trades
+    costs 4,727,987 tokens in one call, plus 848,656 for the best context: 5,576,643 in all, 59%
+    of the remaining quota. Phase 10 must use the same evaluation set as these head-to-head
+    comparisons for every experiment, which would raise its cost three to five times. So the
+    quota does not allow the full test set (spec, fair comparison rules).
+  - **Rescoring check:** before test is scored, the saved LR and XGBoost models score val_cal
+    through the test code path (CPU) and must reproduce the saved Phase 4 scores within 1e-5
+    (full run: 0 for LR, 1.2e-07 for XGBoost).
+  - **Order and guards:** the `stage1-freeze` tag must exist and be in the history of HEAD; all
+    API calls finish before any test label is read; `outputs/TEST_EVALUATED.lock` is written
+    ("started") right before the labels are read and set to "complete" at the end; a second run
+    refuses unless `--force` comes with `--reason`, which is appended here as a new entry. A run
+    stopped by the daily limit reads no label, writes no lock and resumes for free (finished API
+    jobs are reused).
+  - **Thresholds and calibrators** are the val_cal ones of Phases 6-8, applied unchanged.
+  - **Holm families:** each block of the comparison tables is one family (ranking metrics on
+    raw scores; the routed model; Brier on calibrated scores; metrics at the fixed thresholds),
+    separately for the comparison sample and for all trades; the per-month comparisons are one
+    family; the McNemar rows are one family.
+  - **Dry run:** `evaluate` (no `--final`) runs the same evaluation code on val_cal from the
+    saved scores and never opens the test split.
+- **Alternatives:** the full test set (above); a smaller sample (wider CIs, no saving that
+  matters, because the `full_train` context alone costs 1,975,323 tokens per call); a separate
+  call for the routed segments (the context would be paid twice).
+- **Reason:** follows the spec's fair-comparison rules within the quota and leaves enough for the
+  Phase 10 study; the guards make the "test set is used once" rule checkable.
+
+### D-034 · 2026-12-17 · Phase 9 · Stage 2 contract details
+- **Decision:**
+  - **Extra columns:** `p_joint_<reason>` = `p_fail_final` x `p_reason_<reason>` (the joint
+    probability of Phase 5), added after the spec's columns; nothing in the spec's list is
+    removed or renamed.
+  - **Scores:** val_cal uses the out-of-fold calibrated scores (Phases 6-7) and the Phase 8
+    routing; test uses the calibrators refitted on all of val_cal, unchanged. `p_fail_tabpfn` is
+    null on test outside the rows TabPFN scored; `p_fail_final` is never null.
+  - **Explanations:** `shap_top*` always explain the XGBoost score, also for trades routed to
+    TabPFN (TabPFN has no TreeSHAP); the column descriptions say so.
+  - **When:** the test files are written only after the test evaluation is complete (the labels
+    file reads the test labels); `export-stage2` before that writes val_cal only.
+  - **Checks:** every export is validated (`validate_contract`, also unit-tested): column names,
+    order and types; nulls; ids aligned between scores and labels; probabilities in [0, 1];
+    reasons summing to 1; the joint columns; `p_fail_final` following `model_used`; labels
+    consistent (`fail_reason` null exactly when `failed` = 0). Each Parquet file carries the
+    contract version, config hash and git hash in its metadata.
+  - **Where:** full mode writes `docs/stage2_contract.md`; dev mode writes its copy next to the
+    dev files (`outputs/dev/stage1/`), so a dev run never overwrites the committed document.
+- **Alternatives:** leaving the joint probability to Stage 2; SHAP for TabPFN (KernelSHAP through
+  the API would cost tokens per explained trade).
+- **Reason:** Stage 2 ranks actions by fail risk and by cause, so the joint probability saves it
+  a step; the checks make the contract testable, as the Phase 9 DoD asks.

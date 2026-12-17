@@ -96,3 +96,16 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   +0.0004 [-0.0001, 0.0010], Holm p = 1 (in-sample; the spread across N is within noise).
   `models/routing.json` holds the rule for test. Decision D-032. 116 tests passing.
   Next: Phase 9 (evaluation harness, freeze, one-time test run: ask the student first).
+- 2026-12-17 · Phase 9 code done, test run not yet: `evaluate` (dry run on val_cal, section 7 of
+  `reports/03_stage1_results.md`), `evaluate --final` with `--quote`, `--force --reason`, and
+  `export-stage2` (val_cal contract files, `docs/stage2_contract.md`, validated on write).
+  The test run is guarded: freeze tag in the history of HEAD, every API call before any test
+  label is read, the lock written right before the labels, a refusal on a second run. Dry run on
+  val_cal (B = 1000): the saved models reproduce the Phase 4 scores (max difference 1.2e-07);
+  per month, TabPFN - XGBoost PR-AUC +0.0028 [0.0008, 0.0052] in month 19 (Holm p = 0.012) and
+  +0.0014 [-0.0023, 0.0052] in month 20; across the 26 segments, Wilcoxon TabPFN vs XGBoost
+  p = 0.76. Test plan quoted at 2,642,278 tokens (9,483,291 left): `full_train` on the
+  100,000-trade comparison sample plus the 46,704 routed trades, and the best context on the
+  sample; the full test set (5,576,643 tokens) was priced and not chosen. Decisions D-033 and
+  D-034. 125 tests passing.
+  Next: commit, tag `stage1-freeze`, then ask the student before `evaluate --final`.

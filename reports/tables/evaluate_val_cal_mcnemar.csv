@@ -1,0 +1,19 @@
+scope,model_a,model_b,rule,accuracy_a,accuracy_b,a_right_b_wrong,a_wrong_b_right,statistic,exact,p,test,p_holm,reject
+comparison sample,tabpfn_cal,xgb_cal,f1_max,0.9647,0.9664,346,742,143.4053,False,4.793007388695949e-33,McNemar,6.230909605304734e-32,True
+comparison sample,tabpfn_cal,xgb_cal,youden,0.8147,0.8129,2580,2169,35.3969,False,2.689110052545112e-09,McNemar,2.1512880420360896e-08,True
+comparison sample,tabpfn_cal,xgb_cal,precision_50,0.9771,0.9769,192,135,9.5902,False,0.0019561713845342088,McNemar,0.01369319969173946,True
+comparison sample,tabpfn_cal,lr_cal,f1_max,0.9647,0.964,1888,1736,6.2917,False,0.012130692990725955,McNemar,0.07278415794435572,False
+comparison sample,tabpfn_cal,lr_cal,youden,0.8147,0.7781,12451,3996,4345.4804,False,0.0,McNemar,0.0,True
+comparison sample,tabpfn_cal,lr_cal,precision_50,0.9771,0.9769,542,485,3.0536,False,0.08056067276042189,McNemar,0.40280336380210946,False
+comparison sample,xgb_cal,lr_cal,f1_max,0.9664,0.964,2092,1544,82.2907,False,1.174733184764354e-19,McNemar,1.4096798217172248e-18,True
+comparison sample,xgb_cal,lr_cal,youden,0.8129,0.7781,12327,4283,3894.6327,False,0.0,McNemar,0.0,True
+comparison sample,xgb_cal,lr_cal,precision_50,0.9769,0.9769,595,595,0.0008,False,0.9768737211125991,McNemar,1.0,False
+comparison sample,routed,xgb_cal,f1_max,0.966,0.9664,37,143,61.25,False,5.02685615374105e-15,McNemar,5.529541769115155e-14,True
+comparison sample,routed,xgb_cal,youden,0.8134,0.8129,196,90,38.549,False,5.339746024785731e-10,McNemar,4.805771422307158e-09,True
+comparison sample,routed,xgb_cal,precision_50,0.9769,0.9769,13,16,0.1379,False,0.7103465689955667,McNemar,1.0,False
+comparison sample,routed,lr_cal,f1_max,0.966,0.964,2057,1615,52.9632,False,3.398502853587125e-13,McNemar,3.398502853587125e-12,True
+comparison sample,routed,lr_cal,youden,0.8134,0.7781,12374,4224,4000.8556,False,0.0,McNemar,0.0,True
+comparison sample,routed,lr_cal,precision_50,0.9769,0.9769,607,610,0.0033,False,0.9542820323747154,McNemar,1.0,False
+comparison sample,tabpfn_best_cal,xgb_cal,f1_max,0.9618,0.9664,358,1434,644.88,False,2.9014303454457837e-142,McNemar,4.062002483624097e-141,True
+comparison sample,tabpfn_best_cal,xgb_cal,youden,0.8001,0.8129,1211,4170,1626.0479,False,0.0,McNemar,0.0,True
+comparison sample,tabpfn_best_cal,xgb_cal,precision_50,0.9769,0.9769,195,197,0.0026,False,0.9597178715153031,McNemar,1.0,False

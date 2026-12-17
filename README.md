@@ -59,6 +59,10 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `tabpfn-score --smoke` | Phase 7: one tiny Prior Labs API call (about 250 dev rows) to confirm access |
 | `tabpfn-score --quote` | Phase 7: price the planned API calls with `estimate_cost` (free; only row counts are sent) |
 | `route` | Phase 8: segment routing on val_cal (asset class x counterparty type, plus cold start): each segment goes to XGBoost or TabPFN from the calibrated scores; writes `models/routing.json`, `routed_val_cal.parquet` and section 6 of `03_stage1_results.md`. No API calls |
+| `evaluate` | Phase 9 dry run: the complete evaluation (metrics with CIs, paired tests, per month, per segment, McNemar, reason model) on val_cal from the saved scores; section 7 of `03_stage1_results.md`. Never opens the test split |
+| `evaluate --final --quote` | Phase 9: price the TabPFN calls of the test run (free) and show the account usage |
+| `evaluate --final` | Phase 9: **the one-time test evaluation**, only after the `stage1-freeze` tag and with the student's approval. Scores every test trade without labels (TabPFN: the fixed comparison sample plus the routed segments), then writes `outputs/TEST_EVALUATED.lock` and reads the labels. A second run refuses unless `--force --reason "..."` is given; the reason is appended to `docs/decisions.md` |
+| `export-stage2` | Phase 9: Stage 2 contract files in `outputs/stage1/` (`scores_*`, `labels_*`, `schema.json`) and `docs/stage2_contract.md`, validated on write. Test files only after the test evaluation |
 | `report` | Rebuild every report from saved artifacts |
 
 More commands are added phase by phase (see the spec, section 6).
@@ -75,9 +79,10 @@ committed; dev-mode reports go to `reports/dev/`, which is git-ignored (D-004).
 | `docs/data_dictionary.md` | 1 | generated |
 | `reports/01_data_audit.md` (D1) | 2 | generated (full data) |
 | `reports/02_eda.md` (includes the realism-check template to fill in) | 3 | generated (full data) |
-| `reports/03_stage1_results.md` (validation results so far) | 4 | generated (full data) |
+| `reports/03_stage1_results.md` (D2: validation results, Phases 4-8, and the Phase 9 evaluation) | 4-9 | generated (full data); the test section follows `evaluate --final` |
 | `reports/04_reason_model.md` | 5 | generated (full data) |
 | `reports/05_calibration.md` | 6 | generated (full data) |
+| `docs/stage2_contract.md` and `outputs/stage1/schema.json` (Stage 2 contract) | 9 | generated (val_cal; test after `evaluate --final`) |
 
 ## Repository layout
 

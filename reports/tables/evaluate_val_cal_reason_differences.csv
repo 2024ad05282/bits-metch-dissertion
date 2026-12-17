@@ -1,0 +1,4 @@
+metric,diff_xgb_minus_lr,lo,hi,p
+macro_f1,0.0167,0.008,0.0251,0.0
+log_loss,-0.077,-0.0887,-0.0647,0.0
+accuracy,0.0163,0.0079,0.0238,0.0

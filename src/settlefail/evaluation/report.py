@@ -1030,28 +1030,40 @@ def build_results_report(cfg: Config) -> Path:
     B = int(vc["bootstrap_B"])
     topk = [float(k) for k in cfg["evaluation"]["topk"]]
     tk = [f"top{100 * k:g}" for k in topk]
-    out: list[str] = [
-        header(
-            cfg,
-            "Stage 1 results (validation only)",
-            "train-baselines",
+    evaluation = cfg.outputs_dir / "evaluation"
+    if (evaluation / "evaluation_test.json").exists():
+        title = "Stage 1 results (validation and the one-time test evaluation)"
+        intro = (
+            "**Validation and test results.** Sections 1-6 come from val_tune (tuning) and "
+            "val_cal (evaluation, calibration, thresholds, routing); sections 1-4 are on raw, "
+            "uncalibrated scores (their calibration is in `05_calibration.md`). Section 7 is the "
+            "one-time test evaluation, run once after the `stage1-freeze` tag (Phase 9, rule 4): "
+            "nothing was tuned or selected on test."
+        )
+    else:
+        title = "Stage 1 results (validation only)"
+        intro = (
             "**Validation results only.** Every number in this report comes from val_tune "
             "(tuning) or val_cal (evaluation). The test set is scored once, after the "
-            "`stage1-freeze` tag (Phase 9, rule 4). The report grows phase by phase: it now holds "
-            "the Phase 4 baselines on **raw, uncalibrated scores** (sections 1-4; their "
+            "`stage1-freeze` tag (Phase 9, rule 4). The report grows phase by phase: it now "
+            "holds the Phase 4 baselines on **raw, uncalibrated scores** (sections 1-4; their "
             "calibration is in `05_calibration.md`)"
             + (
-                ", TabPFN (Phase 7, section 5) and segment routing (Phase 8, section 6); the "
-                "test results (Phase 9) are added later."
+                ", TabPFN (Phase 7, section 5), segment routing (Phase 8, section 6) and the "
+                "Phase 9 evaluation harness run on val_cal (section 7); the test results are "
+                "added by `evaluate --final`."
+                if (evaluation / "evaluation_val_cal.json").exists()
+                else ", TabPFN (Phase 7, section 5) and segment routing (Phase 8, section 6); "
+                "the test results (Phase 9) are added later."
                 if (cfg.outputs_dir / "routing" / "routing_summary.json").exists()
                 else " and TabPFN (Phase 7, section 5); routing (Phase 8) and the test results "
                 "(Phase 9) are added later."
                 if (cfg.outputs_dir / "tabpfn" / "tabpfn_summary.json").exists()
                 else "; TabPFN (Phase 7), routing (Phase 8) and the test results (Phase 9) are "
                 "added later."
-            ),
+            )
         )
-    ]
+    out: list[str] = [header(cfg, title, "train-baselines", intro)]
 
     # 1 setup ---------------------------------------------------------------------------
     rows, fails = s["rows"], s["fails"]
@@ -1319,6 +1331,7 @@ def build_results_report(cfg: Config) -> Path:
     ]
     out += _tabpfn_section(cfg)
     out += _routing_section(cfg)
+    out += _final_section(cfg)
     return write_text(cfg.reports_dir / "03_stage1_results.md", "\n".join(out))
 
 
@@ -1878,6 +1891,555 @@ def _tabpfn_compute(cfg: Config, s: dict) -> list[str]:
         "probabilities returned and `result.json` with the client version, `model_path`, "
         "`n_estimators`, `random_state`, the pricing version, the quote, the tokens charged and "
         "the time.",
+        "",
+    ]
+    return out
+
+
+# 7. Phase 9: evaluation harness and the one-time test evaluation ---------------------------
+FINAL_NAMES = {
+    "no_skill": "No-skill (constant train fail rate)",
+    "lr": "Logistic regression",
+    "xgb": "XGBoost",
+    "tabpfn": "TabPFN (full_train context)",
+    "tabpfn_best": "TabPFN (best selected context)",
+    "routed": "Routed (XGBoost or TabPFN per segment)",
+}
+RULE_NAMES = {
+    "f1_max": "F1-max threshold",
+    "youden": "Youden's J threshold",
+    "precision_50": "precision >= 0.5 threshold",
+}
+THRESHOLD_METRIC_NAMES = {
+    "accuracy": "accuracy",
+    "precision": "precision",
+    "recall": "recall",
+    "f1": "F1",
+    "specificity": "specificity",
+    "balanced_accuracy": "balanced accuracy",
+}
+REPORT_COMPARE = (
+    "pr_auc",
+    "roc_auc",
+    "recall_at_p50",
+    "top1_capture",
+    "top1_precision",
+    "brier",
+    "f1_max:f1",
+    "f1_max:precision",
+    "f1_max:recall",
+    "youden:balanced_accuracy",
+)
+
+
+def _final_label(name: str) -> str:
+    if name in ("no_skill", "routed"):
+        return FINAL_NAMES[name]
+    base = name.removesuffix("_cal")
+    label = FINAL_NAMES.get(base, base)
+    return f"{label}, calibrated" if name.endswith("_cal") else f"{label}, raw"
+
+
+def _metric_name9(metric: str) -> str:
+    if ":" in metric:
+        rule, what = metric.split(":")
+        return f"{THRESHOLD_METRIC_NAMES[what].capitalize()} at the {RULE_NAMES[rule]}"
+    return _metric_name(metric)
+
+
+def _grid9(metrics: pd.DataFrame, models: list[str], names: list[str]) -> pd.DataFrame:
+    present = [m for m in models if m in set(metrics["model"])]
+    g = _metric_grid(metrics, present, names)
+    g["model"] = [_final_label(m) for m in present]
+    return g
+
+
+def _threshold_rows(thr: pd.DataFrame, models: list[str]) -> pd.DataFrame:
+    t = thr[thr["model"].isin(models)].copy()
+    t["order"] = t["model"].map({m: i for i, m in enumerate(models)})
+    t = t.sort_values(["order", "rule"], kind="stable")
+
+    def threshold(v: float) -> str:
+        if np.isinf(v):
+            return "never flags"
+        return "undefined" if pd.isna(v) else f"{v:.4f}"
+
+    return pd.DataFrame(
+        {
+            "model": [_final_label(m) for m in t["model"]],
+            "rule": [RULE_NAMES[r] for r in t["rule"]],
+            "threshold (from val_cal)": [threshold(v) for v in t["threshold"]],
+            "flagged": [_num(a + b) for a, b in zip(t["tp"], t["fp"], strict=True)],
+            "TP": [_num(v) for v in t["tp"]],
+            "precision": ci(t, "precision", "precision_lo", "precision_hi"),
+            "recall": ci(t, "recall", "recall_lo", "recall_hi"),
+            "F1": ci(t, "f1", "f1_lo", "f1_hi"),
+            "accuracy": ci(t, "accuracy", "accuracy_lo", "accuracy_hi"),
+            "balanced accuracy": ci(
+                t, "balanced_accuracy", "balanced_accuracy_lo", "balanced_accuracy_hi"
+            ),
+        }
+    )
+
+
+def _comparisons9(comp: pd.DataFrame, B: int, metrics: tuple[str, ...] = REPORT_COMPARE):
+    c = comp[comp["metric"].isin(metrics)]
+    return pd.DataFrame(
+        {
+            "family": c["family"],
+            "comparison": [
+                f"{_final_label(a)} - {_final_label(b)}"
+                for a, b in zip(c["model_a"], c["model_b"], strict=True)
+            ],
+            "data": c["data"],
+            "metric": [_metric_name9(m) for m in c["metric"]],
+            "test": c["test"],
+            "difference [95% CI]": ci(c, "diff", "lo", "hi"),
+            "p": [_p(v, B) for v in c["p"]],
+            "p (Holm)": [_p(v, B) for v in c["p_holm"]],
+        }
+    )
+
+
+def _finding9(comp: pd.DataFrame, a: str, b: str, B: int, alpha: float, where: str) -> str:
+    row = comp[
+        (comp["model_a"] == a)
+        & (comp["model_b"] == b)
+        & (comp["metric"] == "pr_auc")
+        & (comp["test"] == "paired bootstrap")
+    ]
+    if row.empty:
+        return ""
+    r = row.iloc[0]
+    excludes = r["lo"] > 0 or r["hi"] < 0
+    text = (
+        f"{_final_label(a)} - {_final_label(b)} ({where}): PR-AUC difference {r['diff']:+.4f} "
+        f"[{r['lo']:+.4f}, {r['hi']:+.4f}], Holm-adjusted p {_p(r['p_holm'], B, eq=True)}; "
+    )
+    if excludes and r["p_holm"] < alpha:
+        return text + f"significant at {alpha:g} after the Holm adjustment."
+    if excludes:
+        return text + (
+            "the unadjusted 95% CI excludes zero, but after the Holm adjustment over its family "
+            f"the difference is not significant at {alpha:g}."
+        )
+    return text + "the 95% CI includes zero: no evidence of a difference."
+
+
+def _table9(cfg: Config, name: str) -> pd.DataFrame:
+    """A saved table, or an empty frame when the table has no rows."""
+    try:
+        return table(cfg, name)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+
+
+def _month_tables(cfg: Config, P: str, B: int) -> list[str]:
+    months = table(cfg, f"{P}_by_month")
+    comps = _table9(cfg, f"{P}_by_month_comparisons")
+    out = []
+    for scope in dict.fromkeys(months["scope"]):
+        part = months[(months["scope"] == scope) & (months["metric"] == "pr_auc")]
+        cols = part.drop_duplicates("month_idx").sort_values("month_idx")
+        grid = {"model": [_final_label(m) for m in dict.fromkeys(part["model"])]}
+        for _, mrow in cols.iterrows():
+            head = (
+                f"{mrow['period']} (month {int(mrow['month_idx'])}; {int(mrow['fails']):,} fails)"
+            )
+            cells = []
+            for m in dict.fromkeys(part["model"]):
+                r = part[(part["model"] == m) & (part["month_idx"] == mrow["month_idx"])].iloc[0]
+                cells.append(fmt_ci(r["estimate"], r["lo"], r["hi"]))
+            grid[head] = cells
+        out += [f"PR-AUC per month, {scope}:", "", md(pd.DataFrame(grid))]
+    if not comps.empty:
+        out += [
+            md(
+                pd.DataFrame(
+                    {
+                        "scope": comps["scope"],
+                        "month": [
+                            f"{p} ({int(m)})"
+                            for p, m in zip(comps["period"], comps["month_idx"], strict=True)
+                        ],
+                        "comparison": [
+                            f"{_final_label(a)} - {_final_label(b)}"
+                            for a, b in zip(comps["model_a"], comps["model_b"], strict=True)
+                        ],
+                        "PR-AUC difference [95% CI]": ci(comps, "diff", "lo", "hi"),
+                        "p": [_p(v, B) for v in comps["p"]],
+                        "p (Holm)": [_p(v, B) for v in comps["p_holm"]],
+                    }
+                )
+            ),
+            "CIs come from the day-blocked bootstrap inside each month. Holm adjustment over all "
+            "rows of the comparison table (one family). Top-1% capture and precision and the "
+            f"Brier score per month are in `tables/{P}_by_month.csv`.",
+            "",
+        ]
+    return out
+
+
+def _segment_tables(cfg: Config, P: str, B: int, split: str) -> list[str]:
+    seg = table(cfg, f"{P}_by_segment")
+    tests = _table9(cfg, f"{P}_segment_tests")
+    nem = _table9(cfg, f"{P}_segment_nemenyi")
+    where = "test" if split == "test" else "val_cal"
+    out = [
+        md(
+            pd.DataFrame(
+                {
+                    "segment": seg["segment"],
+                    "route": [_route_label(r) for r in seg["route"]],
+                    f"{where} trades": [_num(v) for v in seg["rows"]],
+                    "fails": [_num(v) for v in seg["fails"]],
+                    "PR-AUC LR": [_num(v, ".4f") for v in seg["pr_auc_lr_cal"]],
+                    "PR-AUC XGBoost": [_num(v, ".4f") for v in seg["pr_auc_xgb_cal"]],
+                    "PR-AUC routed": [_num(v, ".4f") for v in seg["pr_auc_routed"]],
+                    "PR-AUC TabPFN": [_num(v, ".4f") for v in seg["pr_auc_tabpfn_cal"]],
+                    "TabPFN - XGBoost [95% CI]": [
+                        "" if pd.isna(d) else fmt_ci(d, lo, hi)
+                        for d, lo, hi in zip(
+                            seg["diff_tabpfn_xgb"], seg["diff_lo"], seg["diff_hi"], strict=True
+                        )
+                    ],
+                    "p": [_p(v, B) for v in seg["p"]],
+                }
+            )
+        ),
+        "All scores calibrated. "
+        + (
+            "TabPFN scored every trade only in the segments routed to it (the other segments "
+            "have TabPFN scores for the comparison sample only), so its column is filled for "
+            "those segments."
+            if split == "test"
+            else "TabPFN scored every val_cal trade."
+        )
+        + " A segment without fails, or with only fails, has no PR-AUC.",
+        "",
+    ]
+    if not tests.empty:
+        out += [
+            "Across segments (one block per segment with a PR-AUC for every model; higher is "
+            "better):",
+            "",
+            md(
+                pd.DataFrame(
+                    {
+                        "test": tests["test"],
+                        "models": tests["models"],
+                        "segments": tests["blocks"],
+                        "statistic": [f"{v:.3f}" for v in tests["statistic"]],
+                        "p": [_p(v, B) for v in tests["p"]],
+                        "detail": tests["detail"],
+                    }
+                )
+            ),
+        ]
+        if not nem.empty:
+            out += [
+                "Nemenyi post-hoc test (after Friedman):",
+                "",
+                md(
+                    pd.DataFrame(
+                        {
+                            "comparison": [
+                                f"{_final_label(a)} vs {_final_label(b)}"
+                                for a, b in zip(nem["model_a"], nem["model_b"], strict=True)
+                            ],
+                            "mean ranks": [
+                                f"{a:.2f} vs {b:.2f}"
+                                for a, b in zip(nem["rank_a"], nem["rank_b"], strict=True)
+                            ],
+                            "p (Nemenyi)": [_p(v, B) for v in nem["p_nemenyi"]],
+                            "significant at 0.05": ["yes" if v else "" for v in nem["significant"]],
+                        }
+                    )
+                ),
+            ]
+        out += [
+            "The routed model equals XGBoost in every segment routed to XGBoost, so ties are "
+            "common; the Wilcoxon test drops zero differences. With few segments these tests "
+            "have little power: read them next to the per-segment CIs.",
+            "",
+        ]
+    return out
+
+
+def _mcnemar_table(cfg: Config, P: str) -> list[str]:
+    mc = _table9(cfg, f"{P}_mcnemar")
+    if mc.empty:
+        return []
+    return [
+        md(
+            pd.DataFrame(
+                {
+                    "scope": mc["scope"],
+                    "comparison": [
+                        f"{_final_label(a)} vs {_final_label(b)}"
+                        for a, b in zip(mc["model_a"], mc["model_b"], strict=True)
+                    ],
+                    "rule": [RULE_NAMES[r] for r in mc["rule"]],
+                    "accuracy": [
+                        f"{a:.4f} vs {b:.4f}"
+                        for a, b in zip(mc["accuracy_a"], mc["accuracy_b"], strict=True)
+                    ],
+                    "only first right": [_num(v) for v in mc["a_right_b_wrong"]],
+                    "only second right": [_num(v) for v in mc["a_wrong_b_right"]],
+                    "test": ["exact" if e else "chi-square" for e in mc["exact"]],
+                    "p": [_p(v, 10**9) for v in mc["p"]],
+                    "p (Holm)": [_p(v, 10**9) for v in mc["p_holm"]],
+                }
+            )
+        ),
+        "McNemar's test on the paired correctness of the two models' decisions at their own "
+        "val_cal thresholds (exact binomial below 25 discordant pairs, otherwise chi-square with "
+        "continuity correction); Holm adjustment over all rows (one family). A rule with an "
+        "undefined threshold is left out.",
+        "",
+    ]
+
+
+def _reason_tables(cfg: Config, P: str, s: dict, B: int) -> list[str]:
+    path = cfg.tables_dir / f"{P}_reason_metrics.csv"
+    r = s.get("reason") or {}
+    if not path.exists() or not r:
+        return []
+    metrics = pd.read_csv(path)
+    diffs = table(cfg, f"{P}_reason_differences")
+    names = {
+        "macro_f1": "macro-F1",
+        "log_loss": "log loss",
+        "accuracy": "accuracy",
+        "top_label_ece": "top-label ECE",
+    }
+    grid = {"model": [REASON_MODEL_NAMES[m] for m in dict.fromkeys(metrics["model"])]}
+    for metric, label in names.items():
+        grid[label] = [_cell(metrics, m, metric) for m in dict.fromkeys(metrics["model"])]
+    mc = r["mcnemar_xgb_vs_lr"]
+    return [
+        md(pd.DataFrame(grid)),
+        md(
+            pd.DataFrame(
+                {
+                    "metric": [names[m] for m in diffs["metric"]],
+                    "XGBoost - LR [95% CI]": ci(diffs, "diff_xgb_minus_lr", "lo", "hi"),
+                    "p": [_p(v, B) for v in diffs["p"]],
+                }
+            )
+        ),
+        f"{r['failed_trades']:,} failed trades; P(reason | fail) from features only (no label "
+        f"is a model input); the selected model is {REASON_MODEL_NAMES[r['selected']]}. McNemar "
+        f"on correct top-1 reasons, XGBoost vs LR: {mc['a_only']:,} trades only XGBoost got "
+        f"right, {mc['b_only']:,} only LR got right, p {_p(mc['p'], 10**9, eq=True)}. Per-class "
+        f"precision and recall: `tables/{P}_reason_per_class.csv`; confusion matrices: "
+        f"`tables/{P}_reason_confusion.csv`.",
+        "",
+    ]
+
+
+def _final_section(cfg: Config) -> list[str]:
+    """Section 7: the Phase 9 harness (val_cal dry run) or the one-time test evaluation."""
+    from settlefail.evaluation import phase9
+
+    test_path = phase9.summary_path(cfg, "test")
+    vc_path = phase9.summary_path(cfg, "val_cal")
+    vc = read_json(vc_path) if vc_path.exists() else None
+    if test_path.exists():
+        return _test_section(cfg, read_json(test_path), vc)
+    if vc is not None:
+        return _dry_run_section(cfg, vc)
+    return []
+
+
+def _dry_run_section(cfg: Config, s: dict) -> list[str]:
+    P, B = "evaluate_val_cal", int(s["bootstrap_B"])
+    rc = s["rescoring_check"]
+    n_sample = int(cfg["tabpfn"]["eval_sample_rows"])
+    return [
+        "## 7. Evaluation harness (Phase 9): dry run on val_cal",
+        "",
+        "`evaluate` runs the complete Phase 9 evaluation on val_cal from the saved scores of "
+        "Phases 4-8: the same code that evaluates the test set once, after the `stage1-freeze` "
+        "tag (`evaluate --final`). **No test label has been read.** Thresholds, calibrators and "
+        "the routing rule were fitted on val_cal, so the numbers below that depend on them are "
+        "in-sample (optimistic); the calibrated scores are out-of-fold.",
+        "",
+        f"- **Rescoring check.** The saved models, scored on the CPU through the test code "
+        f"path, reproduce the Phase 4 val_cal scores (largest absolute difference: logistic "
+        f"regression {rc['lr']:.1e}, XGBoost {rc['xgb']:.1e}).",
+        f"- **Test plan.** Logistic regression, XGBoost and the routed model score every test "
+        f"trade. Because of the API quota, TabPFN scores a fixed uniform comparison sample of "
+        f"{n_sample:,} test trades (seeded, the same fraction of trades from every settlement "
+        "day) plus every trade of the segments routed to it, in one call with the `full_train` "
+        "context; the best selected context of Phase 7 scores the sample. Every comparison that "
+        "involves TabPFN uses the sample (decisions.md D-033). On val_cal TabPFN scored every "
+        "trade, so there the comparison sample is all of val_cal.",
+        "",
+        "### 7.1 Per month (val_cal)",
+        "",
+        *_month_tables(cfg, P, B),
+        fig(f"{P}_by_month", "PR-AUC per val_cal month with 95% CIs"),
+        "### 7.2 Per segment (val_cal)",
+        "",
+        *_segment_tables(cfg, P, B, "val_cal"),
+        fig(f"{P}_segments", "Per-segment PR-AUC difference TabPFN - XGBoost on val_cal"),
+        "### 7.3 Decisions at the fixed thresholds (val_cal, in-sample thresholds)",
+        "",
+        *_mcnemar_table(cfg, P),
+        f"All Phase 9 tables of the dry run: `tables/{P}_*.csv`.",
+        "",
+    ]
+
+
+def _test_section(cfg: Config, s: dict, vc: dict | None) -> list[str]:
+    P, B, alpha = "final_test", int(s["bootstrap_B"]), float(s["alpha"])
+    lock, tab, smp = s["lock"], s.get("tabpfn") or {}, s["sample"]
+    topk = [float(k) for k in cfg["evaluation"]["topk"]]
+    tk = [f"top{100 * k:g}" for k in topk]
+    best = bool(s["best_context"])
+    raw_models = ["no_skill", "lr", "xgb", "tabpfn", *(["tabpfn_best"] if best else [])]
+    cal_models = ["lr_cal", "xgb_cal", "tabpfn_cal", *(["tabpfn_best_cal"] if best else [])]
+    cal_models.append("routed")
+    sm, fm = table(cfg, f"{P}_sample_metrics"), table(cfg, f"{P}_full_metrics")
+    st, ft = table(cfg, f"{P}_sample_thresholds"), table(cfg, f"{P}_full_thresholds")
+    sc, fc = table(cfg, f"{P}_sample_comparisons"), table(cfg, f"{P}_full_comparisons")
+    rank_names = ["pr_auc", "roc_auc", "recall_at_p50"]
+    topk_names = [f"{t}_{w}" for t in tk for w in ("capture", "precision")]
+    prob_names = ["brier", "ece_mass", "ece_width"]
+    ro = s["routing"]
+    out = [
+        "## 7. Test results (Phase 9, one-time evaluation)",
+        "",
+        "### 7.1 Protocol",
+        "",
+        f"- **Freeze and lock.** Models, calibrators, thresholds and the routing rule were "
+        f"frozen at the `stage1-freeze` tag (commit `{str(lock.get('freeze_commit'))[:12]}`). "
+        f"The test labels were read once, by `evaluate --final` at {lock['timestamp']} (git "
+        f"`{str(lock['git_hash'])[:12]}`, config hash `{lock['config_hash']}`; "
+        "`outputs/TEST_EVALUATED.lock`)"
+        + (
+            f"; this was a forced second run, reason recorded in decisions.md "
+            f"{lock.get('decision')}."
+            if lock.get("forced")
+            else "."
+        ),
+        f"- **Test set:** {s['rows']:,} trades, {s['fails']:,} fails ({pct(s['fail_rate'])}), "
+        f"{s['days']} settlement days, trade months {', '.join(map(str, s['trade_months']))}. "
+        f"The train fail rate is {pct(s['train_fail_rate'])}: the test fail rate is "
+        f"{s['fail_rate'] / s['train_fail_rate']:.2f} times it.",
+        f"- **Comparison sample** (every comparison that involves TabPFN): {smp['rows']:,} "
+        f"trades, {smp['fails']:,} fails ({pct(smp['fail_rate'])}), drawn uniformly with the "
+        f"same fraction from every settlement day (seed {smp['seed']}; D-033). TabPFN scored "
+        f"{s['tabpfn_scored_rows']:,} test trades: the sample plus every trade of the "
+        f"{len(ro['segments_to_tabpfn'])} segments routed to it ({ro['trades_to_tabpfn']:,} "
+        f"trades, {pct(ro['share_to_tabpfn'], 1)} of test).",
+        "- **Unchanged from val_cal:** the calibrators (refitted on all of val_cal), the "
+        "thresholds (chosen on val_cal calibrated scores) and the routing rule "
+        "(`models/routing.json`). Nothing was tuned or selected on test.",
+        f"- **TabPFN API:** {_num(tab.get('tokens_this_run'))} tokens charged by this run "
+        f"(all test jobs: {_num(tab.get('tokens_charged'))}); best selected context "
+        f"`{tab.get('best_strategy')}`: {tab.get('best_context_check')}.",
+        f"- **Statistics:** {B:,} day-blocked bootstrap replicates (settlement days resampled "
+        "within each calendar month), 95% percentile CIs, paired differences on identical "
+        "resamples, DeLong for ROC-AUC, Holm within each family of comparisons.",
+        "",
+        "### 7.2 Every model on the comparison sample",
+        "",
+        "Ranking metrics on **raw** scores (calibration with a monotone map barely changes the "
+        "ranking; isotonic ties can lower PR-AUC slightly):",
+        "",
+        md(_grid9(sm, raw_models, rank_names)),
+        md(_grid9(sm, raw_models, topk_names)),
+        "Probability metrics on **calibrated** scores:",
+        "",
+        md(_grid9(sm, ["no_skill", *cal_models], [*prob_names, "pr_auc"])),
+        "Decisions at the fixed val_cal thresholds (calibrated scores). The no-skill row "
+        "never flags a trade: its accuracy is 1 - fail rate, its precision undefined.",
+        "",
+        md(_threshold_rows(st, ["no_skill", *cal_models])),
+        "#### Pairwise comparisons on the comparison sample",
+        "",
+        md(_comparisons9(sc, B)),
+        "Families: ranking (raw scores), routing (calibrated scores), probabilities (Brier, "
+        "calibrated) and fixed thresholds (calibrated); Holm within each family over all its "
+        f"rows. The rows shown are a subset; every row is in `tables/{P}_sample_comparisons.csv`."
+        " 'equal data' = both models learned from the same train trades; 'practical' = TabPFN "
+        "with its smaller selected context.",
+        "",
+        "### 7.3 Logistic regression, XGBoost and the routed model on the full test set",
+        "",
+        md(_grid9(fm, ["no_skill", "lr", "xgb"], [*rank_names, *topk_names])),
+        md(
+            _grid9(
+                fm,
+                ["no_skill", "lr_cal", "xgb_cal", "routed"],
+                ["pr_auc", *prob_names, "top1_capture", "top1_precision"],
+            )
+        ),
+        md(_threshold_rows(ft, ["no_skill", "lr_cal", "xgb_cal", "routed"])),
+        md(_comparisons9(fc, B)),
+        f"Every comparison row: `tables/{P}_full_comparisons.csv`.",
+        "",
+        "### 7.4 Decisions at the fixed thresholds: McNemar",
+        "",
+        *_mcnemar_table(cfg, P),
+        "### 7.5 Per test month",
+        "",
+        *_month_tables(cfg, P, B),
+        fig(f"{P}_by_month", "PR-AUC per test month with 95% CIs"),
+        "### 7.6 Per segment",
+        "",
+        *_segment_tables(cfg, P, B, "test"),
+        fig(f"{P}_segments", "Per-segment PR-AUC difference TabPFN - XGBoost on test"),
+        "### 7.7 Reason model on the failed test trades",
+        "",
+        *_reason_tables(cfg, P, s, B),
+        "### 7.8 Curves and calibration",
+        "",
+        fig(f"{P}_pr_curves", "Precision-recall curves on the test comparison sample"),
+        fig(f"{P}_reliability", "Reliability on the test comparison sample"),
+    ]
+    if vc is not None:
+        rows = []
+        for m in [*raw_models, *cal_models]:
+            v = vc["pr_auc"]["sample"].get(m)
+            t = s["pr_auc"]["sample"].get(m)
+            f = s["pr_auc"]["full"].get(m)
+            if v is None and t is None:
+                continue
+            rows.append(
+                {
+                    "model": _final_label(m),
+                    "val_cal": _num(v, ".4f"),
+                    "test, comparison sample": _num(t, ".4f"),
+                    "test, all trades": _num(f, ".4f"),
+                }
+            )
+        out += [
+            "### 7.9 Validation vs test (PR-AUC point estimates)",
+            "",
+            md(pd.DataFrame(rows)),
+            "val_cal calibrated scores are out-of-fold and the routing rule is in-sample there. "
+            "PR-AUC depends on the fail rate, which differs between val_cal "
+            f"({pct(vc['fail_rate'])}) and test ({pct(s['fail_rate'])}), so compare models "
+            "within a column rather than one model across columns.",
+            "",
+        ]
+    findings = [
+        _finding9(sc, "tabpfn", "xgb", B, alpha, "comparison sample, raw, equal data"),
+        _finding9(sc, "tabpfn_best", "xgb", B, alpha, "comparison sample, raw, practical"),
+        _finding9(sc, "xgb", "lr", B, alpha, "comparison sample, raw"),
+        _finding9(fc, "routed", "xgb_cal", B, alpha, "all test trades, calibrated"),
+        _finding9(fc, "xgb", "lr", B, alpha, "all test trades, raw"),
+    ]
+    out += [
+        "### 7.10 Findings (generated from the tables above)",
+        "",
+        *[f"- {f}" for f in findings if f],
+        "",
+        "These sentences are generated from the saved tables; the interpretation is for the "
+        "student to write.",
         "",
     ]
     return out

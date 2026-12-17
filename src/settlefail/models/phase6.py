@@ -186,6 +186,7 @@ def _fig_reliability(
     models: tuple[str, ...] = MODELS,
     name: str = "calibration_reliability",
     title: str = "Reliability on val_cal: 15 equal-mass bins, before and after calibration",
+    cal_label: str = "calibrated ({method}, out-of-fold)",
 ) -> None:
     fig, axes = plots.new_figure(4.5 * len(models), 4.2, ncols=len(models), squeeze=False)
     for i, (ax, m) in enumerate(zip(axes[0], models, strict=True)):
@@ -201,7 +202,7 @@ def _fig_reliability(
                 & (part["fail_rate"] >= lo)
                 & (part["mean_predicted"] >= lo)
             ]
-            label = "raw" if kind == "raw" else f"calibrated ({selected[m]}, out-of-fold)"
+            label = "raw" if kind == "raw" else cal_label.format(method=selected[m])
             ax.plot(
                 pts["mean_predicted"],
                 pts["fail_rate"],

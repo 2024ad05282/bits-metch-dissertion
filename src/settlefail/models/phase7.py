@@ -70,7 +70,14 @@ FULL = "full_train"
 TIMING = "timing_test"
 BEST = "tabpfn_best"
 VAL_CAL_PREFIX = "val_cal__"
-SCORED = {"vt": "val_tune sample", "vc": "val_cal", "vt+vc": "val_tune sample + val_cal"}
+SCORED = {
+    "vt": "val_tune sample",
+    "vc": "val_cal",
+    "vt+vc": "val_tune sample + val_cal",
+    # Phase 9 (one-time test run): the same job machinery, label-free test rows
+    "test_union": "test comparison sample + routed segments",
+    "test_sample": "test comparison sample",
+}
 
 
 def summary_path(cfg: Config) -> Path:
@@ -713,7 +720,13 @@ def job_table(jobs: list[Job], d: Phase7Data) -> pd.DataFrame:
             {
                 "job": j.label,
                 "strategy": j.strategy,
-                "group": j.group if j.target != "vc" else f"{VAL_CAL_PREFIX}{j.group}",
+                "group": (
+                    f"{VAL_CAL_PREFIX}{j.group}"
+                    if j.target == "vc"
+                    else f"test__{j.group}"
+                    if j.target.startswith("test")
+                    else j.group
+                ),
                 "scored": SCORED[j.target],
                 "context_rows": len(j.context.rows),
                 "context_fail_share": j.context.fail_share(d.y_train),
