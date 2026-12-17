@@ -63,9 +63,31 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `evaluate --final --quote` | Phase 9: price the TabPFN calls of the test run (free) and show the account usage |
 | `evaluate --final` | Phase 9: **the one-time test evaluation**, only after the `stage1-freeze` tag and with the student's approval. Scores every test trade without labels (TabPFN: the fixed comparison sample plus the routed segments), then writes `outputs/TEST_EVALUATED.lock` and reads the labels. A second run refuses unless `--force --reason "..."` is given; the reason is appended to `docs/decisions.md` |
 | `export-stage2` | Phase 9: Stage 2 contract files in `outputs/stage1/` (`scores_*`, `labels_*`, `schema.json`) and `docs/stage2_contract.md`, validated on write. Test files only after the test evaluation |
-| `report` | Rebuild every report from saved artifacts |
+| `experiment <name>` | Phase 10 study (after `evaluate --final`): `learning-curve`, `failure-rate`, `cold-start`, `drift`, `context-selection` or `calibration`; writes `06_tabpfn_study.md`. Exit code 5 = stopped by the daily API limit: run it again after 00:00 UTC (finished jobs are reused) |
+| `experiment all` | All six, cheapest first; stops at the first one that is not finished |
+| `experiment <name> --quote` | Price the pending TabPFN jobs (free) against the approved budget (`experiments.approved_tokens`, D-035) |
+| `report` | Rebuild every report from saved artifacts, including `stage1_summary.md` |
+| `all` | Every step from `setup-check` to `report` in order (`--from <step>` resumes). Not included: `evaluate --final` and the Phase 10 experiments. Refuses once the test evaluation is done (it would retrain the frozen models) |
 
-More commands are added phase by phase (see the spec, section 6).
+## Reproduction
+
+```
+.venv\Scripts\python -m settlefail.cli all --config configs/full.yaml
+git tag stage1-freeze                       # freeze the models before the test run
+.venv\Scripts\python -m settlefail.cli evaluate --final --config configs/full.yaml   # once
+.venv\Scripts\python -m settlefail.cli experiment all --config configs/full.yaml
+```
+
+- **Hardware used:** a Windows 11 laptop (Intel i7-1165G7, 4 cores, 16 GB RAM, NVIDIA GTX 1650
+  Ti Max-Q with 4 GB for XGBoost); details in `reports/environment.md`. XGBoost falls back to
+  the CPU without a CUDA GPU (slower).
+- **Runtimes:** per command in `reports/stage1_summary.md`, section 6 (from the run manifests).
+  The Phase 4 XGBoost search is the longest local step; TabPFN steps depend on the API.
+- **TabPFN tokens:** Phases 7, 9 and 10 call the Prior Labs API. Every job is priced for free
+  first; jobs above the approved budget stop at checkpoint 6, and finished jobs are reused from
+  `outputs/tabpfn/jobs/`, so a rerun costs nothing for them.
+- `configs/dev.yaml` runs everything on a 2% sample for debugging; the Phase 10 study needs the
+  full-mode test evaluation and is tested with a fake API instead.
 
 ## Results
 
@@ -79,10 +101,12 @@ committed; dev-mode reports go to `reports/dev/`, which is git-ignored (D-004).
 | `docs/data_dictionary.md` | 1 | generated |
 | `reports/01_data_audit.md` (D1) | 2 | generated (full data) |
 | `reports/02_eda.md` (includes the realism-check template to fill in) | 3 | generated (full data) |
-| `reports/03_stage1_results.md` (D2: validation results, Phases 4-8, and the Phase 9 evaluation) | 4-9 | generated (full data); the test section follows `evaluate --final` |
+| `reports/03_stage1_results.md` (D2: validation results, Phases 4-8, and the Phase 9 test evaluation) | 4-9 | generated (full data) |
 | `reports/04_reason_model.md` | 5 | generated (full data) |
 | `reports/05_calibration.md` | 6 | generated (full data) |
-| `docs/stage2_contract.md` and `outputs/stage1/schema.json` (Stage 2 contract) | 9 | generated (val_cal; test after `evaluate --final`) |
+| `docs/stage2_contract.md` and `outputs/stage1/schema.json` (Stage 2 contract) | 9 | generated (val_cal and test) |
+| `reports/06_tabpfn_study.md` (D4: TabPFN vs XGBoost study and draft guideline) | 10 | generated (full data) |
+| `reports/stage1_summary.md` (headline table, findings, limitations, figure index; a draft) | 11 | generated (full data) |
 
 ## Repository layout
 

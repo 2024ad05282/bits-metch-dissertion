@@ -2816,6 +2816,29 @@ REPORTS: list[tuple[str, Callable[[Config], Path], Callable[[Config], Path]]] = 
 ]
 
 
+def build_study_report(cfg: Config) -> Path:
+    from settlefail.experiments.report import build_study_report as build  # avoids an import cycle
+
+    return build(cfg)
+
+
+def build_summary(cfg: Config) -> Path:
+    from settlefail.evaluation.summary import build_summary_report
+
+    return build_summary_report(cfg)
+
+
+REPORTS.append(("06_tabpfn_study.md", build_study_report, lambda cfg: cfg.outputs_dir / "study"))
+# last: it indexes the figures of the reports above
+REPORTS.append(
+    (
+        "stage1_summary.md",
+        build_summary,
+        lambda cfg: cfg.tables_dir / "final_test_sample_metrics.csv",
+    )
+)
+
+
 def build_all(cfg: Config) -> list[Path]:
     built = []
     for name, builder, needs in REPORTS:

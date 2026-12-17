@@ -710,3 +710,74 @@ unless stated.
   the API would cost tokens per explained trade).
 - **Reason:** Stage 2 ranks actions by fail risk and by cause, so the joint probability saves it
   a step; the checks make the contract testable, as the Phase 9 DoD asks.
+
+### D-035 · 2026-12-17 · Phase 10 · The study's TabPFN budget (checkpoint 6)
+- **Decision:** at checkpoint 6 on 2026-12-17 the student chose **"Include TabPFN at 1M, 1
+  seed"**. The free quotes (`experiment all --quote`) price the whole plan at 6,182,380 tokens;
+  the config records `experiments.approved_tokens: 6300000`. The account had 6,841,013 of its
+  20M tokens left (a temporary limit, D-029).
+
+  | experiment | TabPFN jobs | quoted tokens |
+  |---|---|---|
+  | learning curve: 1k, 10k, 100k x 5 seeds; 500k and 1M x 1 seed | 17 | 4,327,996 |
+  | failure-rate sweep: 3 shares x 5 seeds | 15 | 476,880 |
+  | cold start: 5 asset classes x 4 levels x 3 seeds | 60 | 729,312 |
+  | drift: static recent + 3 rolling months | 4 | 206,382 |
+  | context selection: its own 100k-at-30% contexts x 5 seeds (the rest reused) | 5 | 441,810 |
+
+  - LR and XGBoost keep all five seeds at every size; only TabPFN uses seed 0 alone at 500k and
+    1M, and its comparisons use the common seeds.
+  - Cold start runs three seeds (0-2) instead of five, to fit the 1M point.
+  - The learning-curve TabPFN calls also score the 30,000-trade val_cal threshold subsample (one
+    call per context), so TabPFN's thresholds come from val_cal like the other models'.
+  - Cold start scores the class's trades in the comparison sample, not the whole test segment of
+    the class (the spec allows the full segment if the quota allows; it does not).
+  - **Guard:** each experiment prices its pending jobs first and stops at checkpoint 6 if the
+    Phase 10 tokens spent plus the quote pass `approved_tokens`, or the quote passes what is left
+    on the account. This approved total replaces the spec's per-experiment "half of the remaining
+    quota" check: the learning curve alone is above half of what remains, and the student
+    approved it knowingly. The 5M daily limit stops a run before the job that would pass it; the
+    next run resumes and reuses every finished job.
+- **Alternatives (offered at the checkpoint):** drop the 1M point (about 3.8M tokens in all);
+  fewer seeds everywhere; a smaller evaluation sample for the large sizes.
+- **Reason:** the student wanted the 1M point; the plan still leaves about 0.66M tokens in
+  reserve.
+
+### D-036 · 2026-12-17 · Phase 10 · Study design details
+- **Decision:**
+  - **Equal data:** in the learning curve, the sweep, cold start and the drift refits, LR's and
+    XGBoost's training rows are exactly TabPFN's context rows, and each model's preprocessor is
+    fitted on those rows.
+  - **Light tuning:** XGBoost gets a seeded 10-trial TPE search (the spec's space, early stopping
+    on val_tune) per size and seed; LR its C grid on val_tune. The full-train point reuses the
+    frozen Phase 4 models (a larger search), so it is not the same tuning effort as the sampled
+    sizes.
+  - **Thresholds:** chosen on raw scores of a uniform 30,000-trade val_cal subsample (seed
+    [42, 91]) with the three Phase 6 rules, and applied unchanged to test.
+  - **Statistics:** a result over seeds is the per-replicate mean over seeds on the Phase 9
+    bootstrap replicates (B = 1000); paired differences; Holm within each experiment's table;
+    a Wilcoxon test over seeds as a consistency check.
+  - **Failure-rate sweep:** XGBoost keeps `scale_pos_weight` = 1 so the training share is the only
+    treatment; the Brier score is reported after the prior correction (and raw).
+  - **Cold start:** `asset_class` (not `cpty_type`); a base of 10,000 rows from the other classes
+    at the natural fail rate, plus 0, 100, 200 or 500 nested rows of the held-out class.
+    XGBoost's settings come from a light search on val_tune without the class (base rows only)
+    and are refitted unchanged with the added rows, so no data of the class is used for tuning.
+  - **Drift:** an outcome counts as known once its settlement date has passed; the recent and
+    rolling contexts are the latest 100,000 known trades before the (first) test month, so the
+    rolling context takes in earlier test months' outcomes, as the spec's time-respecting
+    rolling setting describes. XGBoost is refitted on the same rows with the Phase 4 settings (no
+    later validation data exists for tuning at that time); there is no random draw, so no seeds.
+  - **Context selection:** nearest-neighbour contexts are not rerun on test (D-031); jobs shared
+    with the learning curve and the sweep are reused; enriched scores are prior-corrected; the
+    cost column is a free quote.
+  - **Effort:** only the learning-curve timings; the optional per-segment tuning was not run.
+  - **Dev mode:** the study needs the test lock, which exists only in full mode, so a dev run
+    never sends test rows to the API; the experiments are tested end to end with a fake API on a
+    synthetic pipeline.
+  - **Guideline:** generated by a fixed rule from the Holm-adjusted comparisons and marked as a
+    draft; licence and deployment rows are placeholders for the student.
+- **Alternatives:** the full Phase 4 search at every size (hours per size at 1M rows); cold
+  start on `cpty_type`; refitting or retuning XGBoost monthly on later validation data.
+- **Reason:** the same rows and comparable tuning effort for both models keep the comparisons
+  equal data, and nothing is tuned or selected on test.

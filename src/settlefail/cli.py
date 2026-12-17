@@ -582,6 +582,138 @@ def export_stage2(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         log.info("Test contract files follow after `evaluate --final` (they read test labels).")
 
 
+# --------------------------------------------------------------------------------------
+# Phase 10
+# --------------------------------------------------------------------------------------
+def _quote_experiments(cfg: Config, names: list[str]) -> None:
+    """Price the pending TabPFN jobs of ``names`` (free); a job shared by two experiments (the
+    context selection reuses the learning-curve and sweep jobs) is counted once."""
+    from settlefail.experiments import common as c
+    from settlefail.experiments import run_experiment
+
+    seen: dict[str, int] = {}
+    budget: dict = {}
+    for n in names:
+        info = run_experiment(cfg, n, quote_only=True).get("tabpfn") or {}
+        quotes = info.get("quotes") or {}
+        new = {k: v for k, v in quotes.items() if k not in seen}
+        seen.update(new)
+        budget = info.get("budget") or budget
+        log.info(
+            "%s: %d TabPFN jobs (%d finished, %d pending); pending quoted at %s tokens, %s of "
+            "them not counted by an earlier experiment",
+            n,
+            info.get("jobs", 0),
+            info.get("reused", 0),
+            info.get("pending", 0),
+            f"{sum(quotes.values()):,}",
+            f"{sum(new.values()):,}",
+        )
+    total = sum(seen.values())
+    spent, approved = c.spent_tokens(cfg), int(cfg["experiments"]["approved_tokens"])
+    log.info(
+        "All pending jobs: %s tokens. Phase 10 has used %s of the %s approved (left: %s).",
+        f"{total:,}",
+        f"{spent:,}",
+        f"{approved:,}",
+        f"{approved - spent:,}",
+    )
+    if budget:
+        log.info(
+            "Account: %s used of %s (remaining %s); logged today %s of the daily %s.",
+            budget.get("used"),
+            budget.get("limit"),
+            budget.get("remaining"),
+            f"{budget.get('logged_today', 0):,}",
+            f"{budget.get('daily_limit', 0):,}",
+        )
+    if spent + total > approved:
+        log.warning("The plan is above the approved budget: checkpoint 6, ask the student.")
+
+
+@app.command("experiment")
+def experiment(
+    name: Annotated[
+        str,
+        typer.Argument(
+            help="learning-curve, failure-rate, cold-start, drift, context-selection, "
+            "calibration, or all (cheapest first; stops at the first one not finished)."
+        ),
+    ],
+    config: ConfigOpt = DEFAULT_CONFIG,
+    quote: Annotated[
+        bool, typer.Option("--quote", help="Price the pending TabPFN jobs (free) and stop.")
+    ] = False,
+) -> None:
+    """Phase 10: the TabPFN-vs-XGBoost study (after the one-time test evaluation).
+
+    Exit codes: 2 missing inputs, 3 checkpoint 6 (budget), 4 no test evaluation yet,
+    5 stopped by the daily limit (run again after 00:00 UTC; finished jobs are reused)."""
+    cfg = _init(config)
+    from settlefail.evaluation import phase9
+    from settlefail.experiments import MODULES, ORDER, run_experiment
+    from settlefail.experiments import common as c
+    from settlefail.experiments.report import build_study_report
+    from settlefail.models.tabpfn import TabPFNCheckpoint
+    from settlefail.utils.manifest import RunContext
+
+    names = list(ORDER) if name == "all" else [name]
+    if any(n not in MODULES for n in names):
+        log.error("Unknown experiment %r; choose from %s, or all", name, ", ".join(ORDER))
+        raise typer.Exit(code=2)
+    if quote:
+        try:
+            _quote_experiments(cfg, names)
+        except phase9.LockError as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=4) from exc
+        except TabPFNCheckpoint as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=3) from exc
+        return
+    for n in names:
+        with RunContext(cfg, f"experiment-{n}") as run:
+            try:
+                s = run_experiment(cfg, n)
+            except phase9.LockError as exc:
+                log.error("%s", exc)
+                raise typer.Exit(code=4) from exc
+            except TabPFNCheckpoint as exc:
+                log.error("%s", exc)
+                raise typer.Exit(code=3) from exc
+            except (FileNotFoundError, c.StudyError) as exc:
+                log.error("%s", exc)
+                raise typer.Exit(code=2) from exc
+            tab = s.get("tabpfn") or {}
+            if not s.get("complete"):
+                stop = s.get("stopped") or {}
+                log.warning(
+                    "%s stopped (%s): %s", n, stop.get("reason"), stop.get("message")
+                )  # fmt: skip
+                run.log_metrics(
+                    complete=False,
+                    stopped=stop.get("reason"),
+                    tokens_charged=tab.get("tokens_charged"),
+                    study_spent=c.spent_tokens(cfg),
+                )
+                raise typer.Exit(code=5)
+            run.add_outputs(c.summary_path(cfg, n))
+            try:
+                run.add_outputs(build_study_report(cfg))
+            except Exception:  # the results are saved; the report can be rebuilt with `report`
+                log.exception("Could not rebuild reports/06_tabpfn_study.md")
+            run.log_metrics(
+                complete=True,
+                tokens_charged=tab.get("tokens_charged"),
+                study_spent=c.spent_tokens(cfg),
+            )
+        log.info(
+            "Experiment %s complete; Phase 10 TabPFN jobs have used %s tokens in all",
+            n,
+            f"{c.spent_tokens(cfg):,}",
+        )
+
+
 @app.command("report")
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""
@@ -590,6 +722,76 @@ def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
 
     for path in build_all(cfg):
         log.info("Report: %s", path)
+
+
+# --------------------------------------------------------------------------------------
+# Phase 11
+# --------------------------------------------------------------------------------------
+ALL_STEPS = (
+    "setup-check",
+    "download",
+    "build-data",
+    "audit",
+    "eda",
+    "train-baselines",
+    "train-reason",
+    "calibrate",
+    "explain",
+    "tabpfn-score",
+    "route",
+    "evaluate",
+    "export-stage2",
+    "report",
+)
+
+
+def _step(name: str):
+    """The command function of step ``name``, looked up when called (tests replace them)."""
+    return globals()[name.replace("-", "_")]
+
+
+@app.command("all")
+def run_all(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    start: Annotated[
+        str | None, typer.Option("--from", help="Resume at this step (skip the earlier ones).")
+    ] = None,
+) -> None:
+    """Every step in order: setup-check, download, build-data, audit, eda, train-baselines,
+    train-reason, calibrate, explain, tabpfn-score, route, evaluate (val_cal), export-stage2,
+    report. Not included: the one-time test run (`evaluate --final`, checkpoint 4) and the
+    Phase 10 experiments (`experiment all`, hours and tokens). TabPFN jobs already on disk are
+    reused; new ones are priced first and stop at checkpoint 6."""
+    import time
+
+    cfg = _init(config)
+    from settlefail.evaluation import phase9
+
+    if phase9.lock_path(cfg).exists():
+        log.error(
+            "The one-time test evaluation of this outputs folder is done (%s): `all` would "
+            "retrain the models it froze. Reproduce in a fresh clone (or another outputs folder).",
+            phase9.lock_path(cfg),
+        )
+        raise typer.Exit(code=4)
+    steps = list(ALL_STEPS)
+    if start is not None:
+        if start not in steps:
+            log.error("--from must be one of %s", ", ".join(steps))
+            raise typer.Exit(code=2)
+        steps = steps[steps.index(start) :]
+    t_all = time.perf_counter()
+    for name in steps:
+        log.info("==== all: %s ====", name)
+        t0 = time.perf_counter()
+        _step(name)(config=config)
+        log.info("==== all: %s done in %.0f s ====", name, time.perf_counter() - t0)
+    log.info(
+        "all: %d steps done in %.1f min. Next: `evaluate --final` (once, after the "
+        "stage1-freeze tag; ask first), then `experiment all`.",
+        len(steps),
+        (time.perf_counter() - t_all) / 60,
+    )
 
 
 def main() -> None:

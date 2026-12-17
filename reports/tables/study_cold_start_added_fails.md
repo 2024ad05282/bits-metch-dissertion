@@ -1,0 +1,22 @@
+| class | rows_added | fails_added_seed0 |
+|---|---|---|
+| corporate_bond | 0 | 0 |
+| corporate_bond | 100 | 2 |
+| corporate_bond | 200 | 6 |
+| corporate_bond | 500 | 18 |
+| equity | 0 | 0 |
+| equity | 100 | 5 |
+| equity | 200 | 10 |
+| equity | 500 | 21 |
+| etf | 0 | 0 |
+| etf | 100 | 3 |
+| etf | 200 | 6 |
+| etf | 500 | 16 |
+| government_bond | 0 | 0 |
+| government_bond | 100 | 0 |
+| government_bond | 200 | 1 |
+| government_bond | 500 | 3 |
+| repo | 0 | 0 |
+| repo | 100 | 3 |
+| repo | 200 | 3 |
+| repo | 500 | 13 |

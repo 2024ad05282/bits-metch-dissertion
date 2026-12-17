@@ -57,10 +57,12 @@ def base_params(device: str, seed: int) -> dict:
     }
 
 
-def suggest_params(trial: optuna.Trial, pos_weight: float) -> dict:
+def suggest_params(trial: optuna.Trial, pos_weight: float | None) -> dict:
+    """The tree space plus ``scale_pos_weight`` in {1, n_neg/n_pos} (only 1 when ``None``)."""
+    choices = [1.0] if pos_weight is None else [1.0, pos_weight]
     return {
         **suggest_tree_params(trial),
-        "scale_pos_weight": trial.suggest_categorical("scale_pos_weight", [1.0, pos_weight]),
+        "scale_pos_weight": trial.suggest_categorical("scale_pos_weight", choices),
     }
 
 
@@ -99,8 +101,13 @@ def tune_xgb(
     early_stopping: int,
     device: str,
     seed: int,
+    weighting: bool = True,
 ) -> XGBResult:
-    """Seeded TPE search; returns the best trial's booster (cut to its best round, on CPU)."""
+    """Seeded TPE search; returns the best trial's booster (cut to its best round, on CPU).
+
+    ``weighting=False`` keeps ``scale_pos_weight`` at 1 (Phase 10 failure-rate sweep, where the
+    training fail share itself is the experiment).
+    """
     pos_weight = round(float((y_tr == 0).sum() / max(1, (y_tr == 1).sum())), 4)
     dtrain = xgb.QuantileDMatrix(X_tr, label=y_tr)
     dval = xgb.QuantileDMatrix(X_vt, label=y_vt, ref=dtrain)
@@ -108,7 +115,10 @@ def tune_xgb(
     records: list[dict] = []
 
     def objective(trial: optuna.Trial) -> float:
-        params = {**base_params(device, seed), **suggest_params(trial, pos_weight)}
+        params = {
+            **base_params(device, seed),
+            **suggest_params(trial, pos_weight if weighting else None),
+        }
         history: dict = {}
         stopper = xgb.callback.EarlyStopping(
             rounds=early_stopping,

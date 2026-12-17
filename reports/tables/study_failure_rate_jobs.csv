@@ -1,0 +1,16 @@
+experiment,job,strategy,scored,context_rows,context_fails,context_fail_share,scored_rows,status,quoted_tokens,tokens_used,fit_seconds,predict_seconds,finished_at,folder
+failure-rate,fr_enriched_10000_0.3_s0,failure_enriched,test,10000,3000,0.3,100000,done,31792,31792,6.684,14.005,2026-12-17T10:45:30+00:00,p10_fr_enriched_10000_0.3_s0__efe2820637421cec
+failure-rate,fr_enriched_10000_0.3_s1,failure_enriched,test,10000,3000,0.3,100000,done,31792,31792,6.734,13.353,2026-12-17T10:45:55+00:00,p10_fr_enriched_10000_0.3_s1__a94aae3c5b922b57
+failure-rate,fr_enriched_10000_0.3_s2,failure_enriched,test,10000,3000,0.3,100000,done,31792,31792,7.069,14.611,2026-12-17T10:46:22+00:00,p10_fr_enriched_10000_0.3_s2__0e7b0ef8850d2ee1
+failure-rate,fr_enriched_10000_0.3_s3,failure_enriched,test,10000,3000,0.3,100000,done,31792,31792,7.777,13.552,2026-12-17T10:46:48+00:00,p10_fr_enriched_10000_0.3_s3__049f3badeb474784
+failure-rate,fr_enriched_10000_0.3_s4,failure_enriched,test,10000,3000,0.3,100000,done,31792,31792,6.745,13.176,2026-12-17T10:47:13+00:00,p10_fr_enriched_10000_0.3_s4__a1e2b7f782b5d7a8
+failure-rate,fr_enriched_10000_0.1_s0,failure_enriched,test,10000,1000,0.1,100000,done,31792,31792,7.055,13.981,2026-12-17T10:47:39+00:00,p10_fr_enriched_10000_0.1_s0__de06f61352f3e537
+failure-rate,fr_enriched_10000_0.1_s1,failure_enriched,test,10000,1000,0.1,100000,done,31792,31792,7.176,12.76,2026-12-17T10:48:04+00:00,p10_fr_enriched_10000_0.1_s1__4d3d9ec0c3cb421b
+failure-rate,fr_enriched_10000_0.1_s2,failure_enriched,test,10000,1000,0.1,100000,done,31792,31792,6.719,13.29,2026-12-17T10:48:29+00:00,p10_fr_enriched_10000_0.1_s2__3fd5b88a99f18c04
+failure-rate,fr_enriched_10000_0.1_s3,failure_enriched,test,10000,1000,0.1,100000,done,31792,31792,5.254,12.836,2026-12-17T10:48:52+00:00,p10_fr_enriched_10000_0.1_s3__5a684d82a34d20d3
+failure-rate,fr_enriched_10000_0.1_s4,failure_enriched,test,10000,1000,0.1,100000,done,31792,31792,5.477,13.124,2026-12-17T10:49:15+00:00,p10_fr_enriched_10000_0.1_s4__714fb8ae19527793
+failure-rate,fr_enriched_10000_0.03_s0,failure_enriched,test,10000,300,0.03,100000,done,31792,31792,6.784,14.273,2026-12-17T10:49:41+00:00,p10_fr_enriched_10000_0.03_s0__5ca22176f4172bec
+failure-rate,fr_enriched_10000_0.03_s1,failure_enriched,test,10000,300,0.03,100000,done,31792,31792,5.454,13.355,2026-12-17T10:50:05+00:00,p10_fr_enriched_10000_0.03_s1__c7c64e3f99a03ad3
+failure-rate,fr_enriched_10000_0.03_s2,failure_enriched,test,10000,300,0.03,100000,done,31792,31792,5.142,12.907,2026-12-17T10:50:28+00:00,p10_fr_enriched_10000_0.03_s2__0964756e8de2f1e2
+failure-rate,fr_enriched_10000_0.03_s3,failure_enriched,test,10000,300,0.03,100000,done,31792,31792,6.756,13.122,2026-12-17T10:50:52+00:00,p10_fr_enriched_10000_0.03_s3__708b7ebec2486bec
+failure-rate,fr_enriched_10000_0.03_s4,failure_enriched,test,10000,300,0.03,100000,done,31792,31792,7.791,14.404,2026-12-17T10:51:20+00:00,p10_fr_enriched_10000_0.03_s4__f56b0ec350a8efdd

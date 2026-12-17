@@ -123,3 +123,15 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   Next: Phase 10 (study; the student chose the TabPFN 1M point with one seed and three seeds for
   cold start, about 6.3M tokens).
 
+- 2026-12-17 · Phase 10 (part 1): `experiment <name|all>` with `--quote`, the six experiments,
+  `reports/06_tabpfn_study.md` with a rule-based draft guideline, and the Phase 11 pieces
+  (`all` command, `reports/stage1_summary.md`). The whole study plan was priced for free at
+  6,182,380 tokens, within the 6,300,000 the student approved (D-035; design in D-036).
+  Finished on full data: calibration, drift, failure-rate sweep and cold start (1,412,574
+  tokens, exactly the quotes). Equal data, 10,000 rows: TabPFN beat XGBoost in PR-AUC at every
+  training fail share (+0.015 to +0.030, Holm p = 0.006) and in 4 of 5 held-out asset classes
+  (repo: not significant). Drift: refreshing the context monthly did not beat a static recent
+  context for either model, and both full-train models stayed ahead of the recent-data ones.
+  The learning curve has started (1k and 10k contexts done; the rest after the 00:00 UTC
+  reset), then context selection. 133 tests passing.
+  Next: finish the learning curve and context selection after the daily reset.

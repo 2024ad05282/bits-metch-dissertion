@@ -88,12 +88,16 @@ def _hashes(df: pd.DataFrame) -> set[int]:
 
 
 class FakeAPI:
-    """Stands in for the TabPFN worker: contexts must come from train rows, and test rows may be
-    scored only when ``allow_test`` is set. The full-train context gets uninformative scores,
-    smaller contexts informative ones. Every call is appended to ``events``."""
+    """Stands in for the TabPFN worker: contexts must come from train rows (unless
+    ``train_contexts`` is off: the Phase 10 drift contexts), and test rows may be scored only when
+    ``allow_test`` is set. The full-train context gets uninformative scores, smaller contexts
+    informative ones. Every call is appended to ``events``."""
 
-    def __init__(self, cfg: Config, events: list, allow_test: bool = False) -> None:
+    def __init__(
+        self, cfg: Config, events: list, allow_test: bool = False, train_contexts: bool = True
+    ) -> None:
         self.events, self.allow_test, self.tokens = events, allow_test, 1000
+        self.train_contexts = train_contexts
         X_train = get_model_inputs(pd.read_parquet(split_path(cfg, "train")), cfg)
         self.n_train, self.train = len(X_train), _hashes(X_train)
         self.test = _hashes(get_model_inputs(pd.read_parquet(split_path(cfg, "test")), cfg))
@@ -118,7 +122,7 @@ class FakeAPI:
         else:
             X_ctx = pd.read_parquet(out / "X_ctx.parquet")
             X_score = pd.read_parquet(out / "X_score.parquet")
-            assert _hashes(X_ctx) <= self.train  # contexts come from train rows only
+            assert not self.train_contexts or _hashes(X_ctx) <= self.train  # train rows only
             touches_test = bool(_hashes(X_score) & self.test)
             assert self.allow_test or not touches_test
             self.events.append(("score", job["name"], touches_test))
@@ -167,11 +171,15 @@ def _spy_labels(mp: pytest.MonkeyPatch, events: list) -> list[str]:
 
 @pytest.fixture(scope="module")
 def pipeline(tmp_path_factory, dev_cfg) -> Config:
+    return build_pipeline(tmp_path_factory.mktemp("phase9"), dev_cfg)
+
+
+def build_pipeline(root, dev_cfg: Config, **overrides) -> Config:
     """Synthetic splits whose label depends on one feature; Phases 4-8 run on them, with the
-    fake API for TabPFN. Two test segments are routed to TabPFN, one of them cold start."""
+    fake API for TabPFN. Two test segments are routed to TabPFN, one of them cold start.
+    ``overrides`` replace whole config sections (e.g. ``experiments`` for Phase 10)."""
     from conftest import synthetic_trades  # tests/ is on sys.path (pytest prepend mode)
 
-    root = tmp_path_factory.mktemp("phase9")
     data = dev_cfg.to_dict()
     data["xgb"].update(optuna_trials=2, max_estimators=30, early_stopping_rounds=5, device="cpu")
     data["reason"].update(optuna_trials=2, max_estimators=20, early_stopping_rounds=5)
@@ -186,6 +194,8 @@ def pipeline(tmp_path_factory, dev_cfg) -> Config:
         nn_context_sizes=[100],
         retries=0,
     )
+    for section, values in overrides.items():
+        data[section] = {**data.get(section, {}), **values}
     cfg = Config(data, root=root)
     classes = cfg["targets"]["reason_classes"]
     for i, split in enumerate(SPLITS):

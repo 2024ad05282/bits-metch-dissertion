@@ -88,6 +88,19 @@ experiments:
   failure_rates: [0.30, 0.10, 0.03]
   failure_sweep_size: 10000
   cold_start_rows: [0, 100, 200, 500]
+  # additions (D-035, D-036): the plan the student approved at checkpoint 6 on 2026-12-17
+  tabpfn_seeds:                  # TabPFN seeds per learning-curve size where fewer than `seeds`
+    500000: [0]
+    1000000: [0]
+  approved_tokens: 6300000       # Phase 10 TabPFN budget approved by the student (all experiments)
+  threshold_rows: 30000          # uniform val_cal subsample scored with the learning curve (thresholds)
+  xgb_trials: 10                 # light TPE search on val_tune (the spec's search space)
+  cold_start_col: asset_class
+  cold_start_base_rows: 10000    # equal data: base rows from the other classes, plus the rows added
+  cold_start_seeds: [0, 1, 2]
+  drift_context_rows: 100000     # static-recent and rolling contexts: the latest trades with known outcome
+  context_selection: [[100000, 0.30]]   # failure-enriched (size, fail share) run with every seed; the
+                                        # other strategies come from the learning curve and the sweep
 
 # ---- Additions beyond the spec's starting values (each one is recorded in docs/decisions.md) ----
 audit:
