@@ -40,6 +40,12 @@ The draft guideline of `06_tabpfn_study.md`, section 9 (a fixed rule over the Ho
 
 | condition | evidence (TabPFN - XGBoost) | draft recommendation | see |
 |---|---|---|---|
+| training data of about 1,000 rows | PR-AUC +0.0558 [+0.0493, +0.0623], p (Holm) 0.018 | TabPFN | 06, section 2 |
+| training data of about 10,000 rows | PR-AUC +0.0341 [+0.0294, +0.0383], p (Holm) 0.018 | TabPFN | 06, section 2 |
+| training data of about 100,000 rows | PR-AUC +0.0107 [+0.0079, +0.0139], p (Holm) 0.018 | TabPFN | 06, section 2 |
+| training data of about 500,000 rows | PR-AUC +0.0057 [+0.0025, +0.0089], p (Holm) 0.018 | TabPFN | 06, section 2 |
+| training data of about 1,000,000 rows | PR-AUC +0.0032 [+0.0008, +0.0055], p (Holm) 0.03 | TabPFN | 06, section 2 |
+| training data of about 2,043,690 rows | PR-AUC +0.0038 [+0.0011, +0.0063], p (Holm) 0.018 | TabPFN | 06, section 2 |
 | training fail share 3% | PR-AUC +0.0297 [+0.0252, +0.0341], p (Holm) 0.006 | TabPFN | 06, section 3 |
 | training fail share 3% | Brier after prior correction -0.0009 [-0.0011, -0.0007], p (Holm) 0.006 | TabPFN | 06, section 3 |
 | training fail share 10% | PR-AUC +0.0193 [+0.0158, +0.0224], p (Holm) 0.006 | TabPFN | 06, section 3 |
@@ -50,11 +56,12 @@ The draft guideline of `06_tabpfn_study.md`, section 9 (a fixed rule over the Ho
 | cold start: 100 rows of an unseen asset class | PR-AUC: TabPFN better in 4, XGBoost better in 0, no significant gap in 1 of 5 classes | TabPFN | 06, section 4 |
 | cold start: 200 rows of an unseen asset class | PR-AUC: TabPFN better in 4, XGBoost better in 0, no significant gap in 1 of 5 classes | TabPFN | 06, section 4 |
 | cold start: 500 rows of an unseen asset class | PR-AUC: TabPFN better in 4, XGBoost better in 0, no significant gap in 1 of 5 classes | TabPFN | 06, section 4 |
-| drift (rolling context, equal data: TabPFN - XGBoost) | PR-AUC A - B: month 21 +0.0152, month 22 +0.0202, month 23 +0.0162, month 24 +0.0041; A significantly better (Holm) in 2, B in 0 of 4 months | TabPFN | 06, section 5 |
+| drift (rolling context, equal data: TabPFN - XGBoost) | PR-AUC A - B: month 21 +0.0152, month 22 +0.0202, month 23 +0.0162, month 24 +0.0041; A significantly better (Holm) in 3, B in 0 of 4 months | TabPFN | 06, section 5 |
 | drift (TabPFN: rolling - static recent context) | PR-AUC A - B: month 22 -0.0012, month 23 +0.0018, month 24 +0.0017; A significantly better (Holm) in 0, B in 0 of 3 months | no significant gain from refreshing | 06, section 5 |
 | drift (XGBoost: monthly refit - static recent fit) | PR-AUC A - B: month 22 -0.0078, month 23 +0.0136, month 24 +0.0127; A significantly better (Holm) in 0, B in 0 of 3 months | no significant gain from refitting | 06, section 5 |
 | drift (TabPFN: rolling recent context - full train) | PR-AUC A - B: month 21 -0.0073, month 22 -0.0173, month 23 -0.0082, month 24 -0.0072; A significantly better (Holm) in 0, B in 1 of 4 months | keep the full-train context | 06, section 5 |
 | drift (XGBoost: monthly refit on recent - full train) | PR-AUC A - B: month 21 -0.0184, month 22 -0.0335, month 23 -0.0175, month 24 -0.0076; A significantly better (Holm) in 0, B in 3 of 4 months | keep the full-train model | 06, section 5 |
+| TabPFN context size and API cost | smallest context not significantly worse than full_train: best_selected (100,000 rows; PR-AUC -0.0015 [-0.0034, +0.0004] vs full_train; 88,362 vs 2,386,147 tokens to score the sample) | use the smallest context that is not worse | 06, section 6 |
 | probabilities used as probabilities (not only for ranking) | Brier calibrated - raw: Logistic regression (isotonic) -0.19440; XGBoost (platt) +0.00010; TabPFN (isotonic) +0.00010; TabPFN, best selected context (platt) +0.00020 | calibrate: Logistic regression; raw scores already better calibrated on test: XGBoost, TabPFN, TabPFN, best selected context | 06, section 7 |
 | latency and running cost | section 8 (measured times) and the token columns of section 6 | [STUDENT: weigh the API round trip and token cost against XGBoost's local scoring for the intended use] | 06, section 8 |
 | licence, data residency and deployment | [STUDENT: fill in from the Prior Labs terms of use and the TabPFN-4 licence, and from your organisation's rules on sending data to a cloud API; XGBoost is open source (Apache-2.0) and runs locally] | [STUDENT] | 06, external sources |
@@ -67,7 +74,7 @@ The draft guideline of `06_tabpfn_study.md`, section 9 (a fixed rule over the Ho
 - **TabPFN-4 is cloud-only.** It runs only through the Prior Labs API; its published figures were self-reported by its makers when this study ran; scores depend on the API version on the day (recorded with every job); the budget limited seeds and context sizes (D-035).
 - **Comparison sample.** TabPFN was scored on a uniform sample of test (stratified by settlement day), not on every test trade; LR, XGBoost and the routed model were also evaluated on all test trades.
 - **One test period.** Four test months; month-to-month variation is large (see the per-month tables), so other periods could rank the models differently.
-- **Assumptions and judgement calls**, each recorded in `docs/decisions.md` (36 entries):
+- **Assumptions and judgement calls**, each recorded in `docs/decisions.md` (38 entries):
 
 | id | phase | decision |
 |---|---|---|
@@ -107,6 +114,8 @@ The draft guideline of `06_tabpfn_study.md`, section 9 (a fixed rule over the Ho
 | D-034 | Phase 9 | Stage 2 contract details |
 | D-035 | Phase 10 | The study's TabPFN budget (checkpoint 6) |
 | D-036 | Phase 10 | Study design details |
+| D-037 | Phase 10 | Finishing the study on the same day after the key change |
+| D-038 | Phase 10 | Holm families in the learning curve and drift |
 
 ## 5. Index of figures and tables
 
@@ -153,9 +162,11 @@ Captions are the figure titles used in the reports; shorten them for the dissert
 | `figures/calibration_reliability.png` | 05_calibration.md | Reliability on val_cal before and after calibration |
 | `figures/explain_global_importance.png` | 05_calibration.md | XGBoost global importance: mean \|SHAP\| on val_cal |
 | `figures/explain_beeswarm.png` | 05_calibration.md | Per-trade SHAP values on a uniform sample of 5,000 val_cal trades |
+| `figures/study_learning_curve.png` | 06_tabpfn_study.md | Learning curve: PR-AUC, top-1% capture and F1 vs training rows (log scale), mean over seeds with 95% CI bands |
 | `figures/study_failure_rate.png` | 06_tabpfn_study.md | Failure-rate sweep: PR-AUC and corrected Brier per training share |
 | `figures/study_cold_start.png` | 06_tabpfn_study.md | Cold start: PR-AUC on each held-out asset class vs rows added |
 | `figures/study_drift.png` | 06_tabpfn_study.md | Drift: PR-AUC, top-1% capture and Brier per test month |
+| `figures/study_context_selection.png` | 06_tabpfn_study.md | Context selection: PR-AUC vs context rows and vs API cost, with the full-train context as the reference band |
 | `figures/study_calibration.png` | 06_tabpfn_study.md | Reliability diagrams on the test comparison sample (15 equal-mass bins), raw and calibrated |
 
 **Tables** (CSV with full precision for p-values, and markdown) by stage:
@@ -172,7 +183,7 @@ Captions are the figure titles used in the reports; shorten them for the dissert
 | `tables/routing_*` | segment routing (Phase 8) | 5 |
 | `tables/evaluate_*` | harness dry run on val_cal (Phase 9) | 18 |
 | `tables/final_test_*` | one-time test evaluation (Phase 9) | 19 |
-| `tables/study_*` | TabPFN vs XGBoost study (Phase 10) | 14 |
+| `tables/study_*` | TabPFN vs XGBoost study (Phase 10) | 22 |
 
 **Suggested tables for the dissertation:**
 
@@ -182,8 +193,10 @@ Captions are the figure titles used in the reports; shorten them for the dissert
 | `tables/final_test_sample_comparisons.csv` | Paired model comparisons on test, Holm-adjusted |
 | `tables/final_test_full_metrics.csv` | Logistic regression, XGBoost and the routed model on all test trades |
 | `tables/final_test_reason_metrics.csv` | Reason model on the failed test trades |
+| `tables/study_learning_curve_metrics.csv` | Learning curve: metrics vs training rows |
 | `tables/study_cold_start_comparisons.csv` | Cold start: TabPFN - XGBoost per held-out asset class |
 | `tables/study_drift_metrics.csv` | Drift: metrics per test month and setting |
+| `tables/study_context_selection_strategies.csv` | TabPFN context strategies vs full_train, with cost |
 
 ## 6. Reproduction: runtimes and hardware
 
@@ -204,7 +217,9 @@ One command rebuilds Stage 1 up to the reports: `python -m settlefail.cli all --
 | export-stage2 | 4 (4) | 0.1 | 0.3 |
 | evaluate-final | 1 (1) | 7.7 | 7.7 |
 | experiment-calibration | 2 (2) | 0.5 | 0.8 |
-| experiment-drift | 2 (2) | 2.5 | 2.7 |
+| experiment-drift | 3 (3) | 2.5 | 3.0 |
 | experiment-failure-rate | 1 (1) | 12.6 | 12.6 |
 | experiment-cold-start | 1 (1) | 2.2 | 2.2 |
+| experiment-learning-curve | 3 (2) | 78.6 | 89.8 |
+| experiment-context-selection | 2 (2) | 6.0 | 7.7 |
 

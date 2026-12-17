@@ -13,6 +13,8 @@
 | export-stage2 | 4 (4) | 0.1 | 0.3 |
 | evaluate-final | 1 (1) | 7.7 | 7.7 |
 | experiment-calibration | 2 (2) | 0.5 | 0.8 |
-| experiment-drift | 2 (2) | 2.5 | 2.7 |
+| experiment-drift | 3 (3) | 2.5 | 3.0 |
 | experiment-failure-rate | 1 (1) | 12.6 | 12.6 |
 | experiment-cold-start | 1 (1) | 2.2 | 2.2 |
+| experiment-learning-curve | 3 (2) | 78.6 | 89.8 |
+| experiment-context-selection | 2 (2) | 6.0 | 7.7 |

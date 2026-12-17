@@ -16,7 +16,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 8 | Segment routing | [x] | [x] | [x] |
 | 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [x] | [x] | [x] |
 | 10 | TabPFN vs XGBoost study (D4) | n/a (fake API, D-036) | [x] | [x] |
-| 11 | Wrap-up | [ ] | [ ] | [ ] |
+| 11 | Wrap-up | n/a | [x] | [x] |
 
 ## Log
 
@@ -148,3 +148,9 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   500k and 1M contexts match full_train; the best selected 100k context is not significantly
   worse (-0.0015 [-0.0034, +0.0004]) at about 4% of the tokens. Calibration helps only
   logistic regression. 133 tests passing.
+- 2026-12-17 · Phase 11 done: `reports/stage1_summary.md` (headline table with CIs, findings
+  for O1 and O2, limitations, decision list, figure and table index, runtimes) regenerated from
+  the final artifacts; README covers one-command reproduction, runtimes and hardware. Tagged
+  `stage1-v1.0`. Open items for the student: the EDA realism template, the [STUDENT] rows of
+  the draft guideline (latency, licence), the external-statistics placeholders, and rewriting
+  the draft text in their own words.
