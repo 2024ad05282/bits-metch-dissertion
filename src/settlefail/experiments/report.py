@@ -202,7 +202,9 @@ def _setup(cfg: Config) -> list[str]:
         "seeds; its 95% CI comes from the Phase 9 day-blocked, month-stratified bootstrap "
         f"(B = {B}) with the mean taken inside every replicate.",
         "- **Comparisons** are paired (the same bootstrap replicates for both models), with Holm's "
-        f"adjustment within each experiment's table (alpha = {alpha:g}). A bootstrap p of 0 is "
+        "adjustment within each family: an experiment's table, or one question within it (each "
+        "model pair in the learning curve; TabPFN vs XGBoost, and settings within a model, in "
+        f"drift; D-038) (alpha = {alpha:g}). A bootstrap p of 0 is "
         f"shown as p < {1 / B:.2g}. A verdict says *better* only when the Holm-adjusted p is "
         "below alpha and the 95% CI of the difference excludes zero.",
         "- **Equal data** (the learning curve, the failure-rate sweep, cold start and the drift "
@@ -279,7 +281,7 @@ def _learning_curve(cfg: Config) -> list[str]:
             "Learning curve: PR-AUC, top-1% capture and F1 vs training rows (log scale), "
             "mean over seeds with 95% CI bands",
         ),
-        "**Paired comparisons** (Holm over this table):",
+        "**Paired comparisons** (Holm within each model pair):",
         "",
         md(
             _comparisons(
@@ -545,10 +547,16 @@ def _drift(cfg: Config) -> list[str]:
         "",
         md(_grid(m, ["month", "setting"], "model", "brier", ["xgb", "tabpfn"], keys)),
         fig(c.figure_name(exp), "Drift: PR-AUC, top-1% capture and Brier per test month"),
-        "**Paired comparisons** (Holm over this table):",
+        "**Paired comparisons** (Holm within each family):",
         "",
         md(
-            _comparisons(comp, {"month": "test month", "data": "data"}, B, alpha, names=_drift_name)
+            _comparisons(
+                comp,
+                {"family": "Holm family", "month": "test month", "data": "data"},
+                B,
+                alpha,
+                names=_drift_name,
+            )
         ),
     ]
     return out
@@ -572,6 +580,11 @@ def _context_selection(cfg: Config) -> list[str]:
     B, alpha = _settings(cfg)
     st = _table(cfg, exp, "strategies")
     comp = _table(cfg, exp, "comparisons")
+    family_order = {"natural": 0, "failure_enriched": 1, "full_train": 3}
+    st = st.assign(
+        _order=[family_order.get(f, 2) for f in st["family"]],
+        _share=st["fail_share"].fillna(0),
+    ).sort_values(["_order", "context_rows", "_share"], kind="stable")
     view = pd.DataFrame(
         {
             "context": [_cs_name(v) for v in st["strategy"]],
@@ -676,8 +689,7 @@ def _effort(cfg: Config) -> list[str]:
     eff = _table(cfg, "learning-curve", "effort")
     if eff is None:
         return out + _not_ready(cfg, "learning-curve")
-    fresh = eff[~eff["reused"].astype(bool)] if "reused" in eff else eff
-    use = fresh if len(fresh) else eff
+    use = eff  # a reused fit or job keeps the time measured when it first ran
     g = (
         use.groupby(["model", "size"])["seconds"]
         .agg(["median", "count"])
@@ -701,7 +713,8 @@ def _effort(cfg: Config) -> list[str]:
         }
     )
     out += [
-        "Wall-clock times of the learning-curve runs (first runs only, not cache hits). They "
+        "Wall-clock times measured when each learning-curve fit or API job first ran (a rerun "
+        "reuses it and keeps that time). They "
         "describe this laptop and the API on the day of the run, not the models in general. "
         "TabPFN needs no tuning, but every prediction sends the context to the cloud API and "
         "costs tokens; XGBoost needs a search once and then scores locally in milliseconds. The "

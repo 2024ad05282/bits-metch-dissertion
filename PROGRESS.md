@@ -15,7 +15,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 7 | TabPFN through the API, context selection | [x] | [x] | [x] |
 | 8 | Segment routing | [x] | [x] | [x] |
 | 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [x] | [x] | [x] |
-| 10 | TabPFN vs XGBoost study (D4) | [ ] | [ ] | [ ] |
+| 10 | TabPFN vs XGBoost study (D4) | n/a (fake API, D-036) | [x] | [x] |
 | 11 | Wrap-up | [ ] | [ ] | [ ] |
 
 ## Log
@@ -135,3 +135,16 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   The learning curve has started (1k and 10k contexts done; the rest after the 00:00 UTC
   reset), then context selection. 133 tests passing.
   Next: finish the learning curve and context selection after the daily reset.
+
+- 2026-12-17 · Phase 10 done. After the student changed the API key, the learning curve and
+  context selection were finished the same day with `--daily-limit` (D-037). The whole study
+  used 6,182,380 tokens, exactly the quote and within the 6,300,000 approved (D-035). Holm is
+  now applied within each question (per model pair in the learning curve, two families in
+  drift), because one family of 54 could never reach 0.05 with B = 1000 (D-038); the analyses
+  were rerun from the saved scores with no new tokens. Learning curve, equal data, PR-AUC
+  TabPFN - XGBoost: +0.0558 at 1k, +0.0341 at 10k, +0.0107 at 100k, +0.0057 at 500k, +0.0032
+  at 1M, +0.0038 at full train (all Holm p <= 0.03); the gap shrinks as data grows, and
+  XGBoost has the higher F1 at the val_cal threshold at 500k and 1M. Context selection: natural
+  500k and 1M contexts match full_train; the best selected 100k context is not significantly
+  worse (-0.0015 [-0.0034, +0.0004]) at about 4% of the tokens. Calibration helps only
+  logistic regression. 133 tests passing.

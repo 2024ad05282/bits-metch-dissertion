@@ -201,9 +201,12 @@ def run(cfg: Config, *, quote_only: bool = False) -> dict:
                         model_b=b,
                         seeds=len(common),
                         data="equal data",
+                        family=f"{a} vs {b}",
                     )
                 )
-    comps = c.holm(pd.DataFrame(comps), cfg)
+    # one Holm family per model pair: with B bootstrap replicates no p is below 1/B, so one
+    # family of every pair could never reach alpha (D-038)
+    comps = c.holm(pd.DataFrame(comps), cfg, by="family")
     save_table(comps, c.table_name(EXP, "comparisons"), cfg.tables_dir)
 
     from settlefail.evaluation.stats import wilcoxon_test

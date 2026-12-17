@@ -781,3 +781,30 @@ unless stated.
   start on `cpty_type`; refitting or retuning XGBoost monthly on later validation data.
 - **Reason:** the same rows and comparable tuning effort for both models keep the comparisons
   equal data, and nothing is tuned or selected on test.
+
+### D-037 · 2026-12-17 · Phase 10 · Finishing the study on the same day after the key change
+- **Decision:** the student replaced the Prior Labs API key on 2026-12-17 (the old one had been
+  pasted in chat) and asked to finish the study that day. The new key's account showed 0 of
+  20,000,000 tokens used. The project's own daily guard sums every job this project logged
+  since 00:00 UTC, for any key (4,958,340 that day), so it no longer described the new key's
+  usage. The remaining learning-curve and context-selection jobs therefore ran with the guard
+  raised for those runs only (`experiment ... --daily-limit 9958340`: the old key's day plus
+  5,000,000 for the new key). The approved Phase 10 total (D-035) and the API's own limits
+  still applied; a refusal by the API stops a run gracefully and keeps finished jobs.
+- **Alternatives:** waiting for the 00:00 UTC reset (05:30 IST), as first proposed.
+- **Reason:** the student's request; no plan, budget or result changed, only the day the jobs
+  ran.
+
+### D-038 · 2026-12-17 · Phase 10 · Holm families in the learning curve and drift
+- **Decision:** the learning curve's comparisons are adjusted with Holm within each model pair
+  (TabPFN vs XGBoost, TabPFN vs LR, XGBoost vs LR: 18 comparisons each), and drift's within two
+  families (TabPFN vs XGBoost on the same rows; settings within one model). The other
+  experiments keep one family per table (at most 20 comparisons).
+- **Alternatives:** one family per table, as first run: 54 comparisons in the learning curve.
+  A paired-bootstrap p cannot go below 1/B (B = 1000), so Holm over 54 tests cannot go below
+  0.054, and no comparison could ever be significant at 0.05, however large (for example
+  TabPFN - XGBoost PR-AUC at 1,000 rows, +0.0558 [+0.0493, +0.0623]). More replicates would
+  change every CI of the study.
+- **Reason:** each model pair answers its own question; with families of 18 the smallest
+  possible adjusted p is 0.018. The change is mechanical (the 1/B floor, which holds whatever the
+  data) and was made for both experiments the same way; the first run's tables are replaced.

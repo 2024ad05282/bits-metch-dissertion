@@ -185,6 +185,11 @@ def run(cfg: Config, *, quote_only: bool = False) -> dict:
                         model_a=a,
                         model_b=b,
                         data=data_label,
+                        family=(
+                            "TabPFN vs XGBoost"
+                            if data_label == "equal data"
+                            else "settings within a model"
+                        ),
                     )  # fmt: skip
                 )
         cr = ctx[m]
@@ -207,7 +212,7 @@ def run(cfg: Config, *, quote_only: bool = False) -> dict:
 
     metrics = pd.DataFrame(rows)
     save_table(metrics, c.table_name(EXP, "metrics"), cfg.tables_dir)
-    comps = c.holm(pd.DataFrame(comps), cfg)
+    comps = c.holm(pd.DataFrame(comps), cfg, by="family")  # D-038
     save_table(comps, c.table_name(EXP, "comparisons"), cfg.tables_dir)
     save_table(pd.DataFrame(ctx_rows), c.table_name(EXP, "contexts"), cfg.tables_dir)
     _figure(cfg, metrics)

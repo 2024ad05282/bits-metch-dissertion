@@ -205,7 +205,10 @@ def _figure(cfg: Config, s: pd.DataFrame) -> None:
         (axes[1], "tokens_to_score_sample", "tokens to score the 100,000-trade sample (quote)"),
     ):
         ax.axhspan(full["pr_auc_lo"], full["pr_auc_hi"], color=plots.NEUTRAL, zorder=0)
-        plots.reference_line(ax, full["pr_auc"], "full train context (95% CI band)", axis="y")
+        ax.axhline(full["pr_auc"], color=plots.INK_2, linewidth=0.9)
+        ax.annotate("full_train context: line = PR-AUC, grey band = its 95% CI",
+                    xy=(0.98, 0.03), xycoords="axes fraction", ha="right", va="bottom",
+                    fontsize=7, color=plots.INK_2)  # fmt: skip
         for key, (color, marker, label) in styles.items():
             if key == "natural":
                 d = s[s["family"] == "natural"]

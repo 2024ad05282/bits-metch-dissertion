@@ -644,6 +644,15 @@ def experiment(
     quote: Annotated[
         bool, typer.Option("--quote", help="Price the pending TabPFN jobs (free) and stop.")
     ] = False,
+    daily_limit: Annotated[
+        int | None,
+        typer.Option(
+            "--daily-limit",
+            help="Override the project's own daily token guard (tabpfn_runtime."
+            "daily_limit_tokens) for this run, e.g. after a key change (D-037); the API still "
+            "enforces its own limit.",
+        ),
+    ] = None,
 ) -> None:
     """Phase 10: the TabPFN-vs-XGBoost study (after the one-time test evaluation).
 
@@ -657,6 +666,11 @@ def experiment(
     from settlefail.models.tabpfn import TabPFNCheckpoint
     from settlefail.utils.manifest import RunContext
 
+    if daily_limit is not None:
+        data = cfg.to_dict()
+        data["tabpfn_runtime"]["daily_limit_tokens"] = int(daily_limit)
+        cfg = Config(data, source=cfg.source, root=cfg.root)
+        log.info("Daily token guard for this run: %s", f"{int(daily_limit):,}")
     names = list(ORDER) if name == "all" else [name]
     if any(n not in MODULES for n in names):
         log.error("Unknown experiment %r; choose from %s, or all", name, ", ".join(ORDER))

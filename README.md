@@ -66,6 +66,7 @@ All commands: `.venv\Scripts\python -m settlefail.cli <command> --config configs
 | `experiment <name>` | Phase 10 study (after `evaluate --final`): `learning-curve`, `failure-rate`, `cold-start`, `drift`, `context-selection` or `calibration`; writes `06_tabpfn_study.md`. Exit code 5 = stopped by the daily API limit: run it again after 00:00 UTC (finished jobs are reused) |
 | `experiment all` | All six, cheapest first; stops at the first one that is not finished |
 | `experiment <name> --quote` | Price the pending TabPFN jobs (free) against the approved budget (`experiments.approved_tokens`, D-035) |
+| `experiment <name> --daily-limit N` | Override the project's own daily token guard for this run, e.g. after an API-key change (D-037); the API still enforces its own limit |
 | `report` | Rebuild every report from saved artifacts, including `stage1_summary.md` |
 | `all` | Every step from `setup-check` to `report` in order (`--from <step>` resumes). Not included: `evaluate --final` and the Phase 10 experiments. Refuses once the test evaluation is done (it would retrain the frozen models) |
 

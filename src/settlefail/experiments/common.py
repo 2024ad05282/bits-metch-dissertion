@@ -585,6 +585,7 @@ def metric_rows(aggs: dict[str, Agg], metrics: list[str], ci: float, **extra) ->
                 continue
             lo, hi = percentile_ci(a.reps[m], ci)
             per = np.array([p.get(m, np.nan) for p in a.per_seed.values()], dtype=float)
+            per = per[np.isfinite(per)]
             rows.append(
                 {
                     "group": g,
@@ -616,9 +617,15 @@ def diff_row(a: Agg, b: Agg, metric: str, ci: float, **labels) -> dict:
     }
 
 
-def holm(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+def holm(df: pd.DataFrame, cfg: Config, by: str | None = None) -> pd.DataFrame:
+    """Holm's adjustment over ``df`` as one family, or within each value of column ``by``."""
     B, _, alpha, _, _ = _settings(cfg)
-    return holm_family(df, B, alpha) if len(df) else df
+    if not len(df):
+        return df
+    if by is None:
+        return holm_family(df, B, alpha)
+    parts = [holm_family(part, B, alpha) for _, part in df.groupby(by, sort=False)]
+    return pd.concat(parts).loc[df.index]
 
 
 def thresholds_from(y: np.ndarray, s: np.ndarray) -> dict[str, float]:
