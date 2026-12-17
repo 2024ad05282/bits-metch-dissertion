@@ -14,7 +14,7 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
 | 6 | Calibration and explanations | [x] | [x] | [x] |
 | 7 | TabPFN through the API, context selection | [x] | [x] | [x] |
 | 8 | Segment routing | [x] | [x] | [x] |
-| 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [ ] | [ ] | [ ] |
+| 9 | Evaluation harness, freeze, test, Stage 2 export (D2) | [x] | [x] | [x] |
 | 10 | TabPFN vs XGBoost study (D4) | [ ] | [ ] | [ ] |
 | 11 | Wrap-up | [ ] | [ ] | [ ] |
 
@@ -109,3 +109,17 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   sample; the full test set (5,576,643 tokens) was priced and not chosen. Decisions D-033 and
   D-034. 125 tests passing.
   Next: commit, tag `stage1-freeze`, then ask the student before `evaluate --final`.
+- 2026-12-17 · Phase 9 done: tagged `stage1-freeze` (commit 07b1aa4); the student approved the
+  one-time test run, and `evaluate --final` ran once (lock written 10:25 UTC; 2,642,278 tokens,
+  exactly the quote). Test: 551,978 trades, 4.47% fails; comparison sample 100,000 trades.
+  PR-AUC on the sample (raw, equal data): TabPFN 0.3532 [0.3331, 0.3728], XGBoost 0.3494
+  [0.3295, 0.3687], LR 0.2904; TabPFN - XGBoost +0.0038 [0.0011, 0.0063], Holm p = 0.036; best
+  selected context 0.3517 (+0.0023, not significant). Calibrated Brier equal (0.0356 both).
+  On all test trades: XGBoost 0.3449 [0.3306, 0.3579], routed 0.3449 (difference -0.0000), LR
+  0.2755 calibrated. The routing rule did not carry over: in 9 of the 10 routed segments TabPFN
+  was below XGBoost on test. Reason model macro-F1 0.6813 (XGBoost) vs 0.6666 (LR). Stage 2
+  contract exported for val_cal and test and validated (`docs/stage2_contract.md`). Dev mode:
+  dry run and val_cal export (the one-time test run is full mode only). 125 tests passing.
+  Next: Phase 10 (study; the student chose the TabPFN 1M point with one seed and three seeds for
+  cold start, about 6.3M tokens).
+

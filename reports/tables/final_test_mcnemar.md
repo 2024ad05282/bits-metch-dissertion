@@ -1,0 +1,29 @@
+| scope | model_a | model_b | rule | accuracy_a | accuracy_b | a_right_b_wrong | a_wrong_b_right | statistic | exact | p | test | p_holm | reject |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| comparison sample | tabpfn_cal | xgb_cal | f1_max | 0.9150 | 0.9225 | 341 | 1094 | 394.0794 | False | 1.07e-87 | McNemar | 1.5e-86 | True |
+| comparison sample | tabpfn_cal | xgb_cal | youden | 0.6211 | 0.6330 | 1058 | 2250 | 428.8032 | False | 2.96e-95 | McNemar | 4.44e-94 | True |
+| comparison sample | tabpfn_cal | xgb_cal | precision_50 | 0.9548 | 0.9538 | 283 | 182 | 21.5054 | False | 3.53e-06 | McNemar | 3.18e-05 | True |
+| comparison sample | tabpfn_cal | lr_cal | f1_max | 0.9150 | 0.9048 | 2676 | 1660 | 237.5980 | False | 1.31e-53 | McNemar | 1.71e-52 | True |
+| comparison sample | tabpfn_cal | lr_cal | youden | 0.6211 | 0.5810 | 6549 | 2540 | 1767.4182 | False | <1e-300 | McNemar | <1e-300 | True |
+| comparison sample | tabpfn_cal | lr_cal | precision_50 | 0.9548 | 0.9545 | 827 | 788 | 0.8941 | False | 0.344 | McNemar | 0.344 | False |
+| comparison sample | xgb_cal | lr_cal | f1_max | 0.9225 | 0.9048 | 3204 | 1435 | 673.8142 | False | 1.48e-148 | McNemar | 2.66e-147 | True |
+| comparison sample | xgb_cal | lr_cal | youden | 0.6330 | 0.5810 | 7580 | 2379 | 2715.1320 | False | <1e-300 | McNemar | <1e-300 | True |
+| comparison sample | xgb_cal | lr_cal | precision_50 | 0.9538 | 0.9545 | 867 | 929 | 2.0718 | False | 0.15 | McNemar | 0.3 | False |
+| comparison sample | routed | xgb_cal | f1_max | 0.9212 | 0.9225 | 38 | 169 | 81.6425 | False | 1.63e-19 | McNemar | 1.96e-18 | True |
+| comparison sample | routed | xgb_cal | youden | 0.6326 | 0.6330 | 77 | 120 | 8.9543 | False | 0.00277 | McNemar | 0.0166 | True |
+| comparison sample | routed | xgb_cal | precision_50 | 0.9537 | 0.9538 | 16 | 33 | 5.2245 | False | 0.0223 | McNemar | 0.0891 | False |
+| comparison sample | routed | lr_cal | f1_max | 0.9212 | 0.9048 | 3129 | 1491 | 580.0366 | False | 3.68e-128 | McNemar | 6.26e-127 | True |
+| comparison sample | routed | lr_cal | youden | 0.6326 | 0.5810 | 7545 | 2387 | 2677.6731 | False | <1e-300 | McNemar | <1e-300 | True |
+| comparison sample | routed | lr_cal | precision_50 | 0.9537 | 0.9545 | 880 | 959 | 3.3083 | False | 0.0689 | McNemar | 0.207 | False |
+| comparison sample | tabpfn_best_cal | xgb_cal | f1_max | 0.9062 | 0.9225 | 340 | 1975 | 1153.3287 | False | 8.48e-253 | McNemar | 1.61e-251 | True |
+| comparison sample | tabpfn_best_cal | xgb_cal | youden | 0.6088 | 0.6330 | 613 | 3028 | 1600.4933 | False | <1e-300 | McNemar | <1e-300 | True |
+| comparison sample | tabpfn_best_cal | xgb_cal | precision_50 | 0.9524 | 0.9538 | 242 | 383 | 31.3600 | False | 2.14e-08 | McNemar | 2.14e-07 | True |
+| all trades | xgb_cal | lr_cal | f1_max | 0.9229 | 0.9057 | 17379 | 7897 | 3556.3127 | False | <1e-300 | McNemar | <1e-300 | True |
+| all trades | xgb_cal | lr_cal | youden | 0.6326 | 0.5808 | 42100 | 13510 | 14697.5530 | False | <1e-300 | McNemar | <1e-300 | True |
+| all trades | xgb_cal | lr_cal | precision_50 | 0.9548 | 0.9552 | 4797 | 5057 | 6.8075 | False | 0.00908 | McNemar | 0.0454 | True |
+| all trades | routed | xgb_cal | f1_max | 0.9216 | 0.9229 | 198 | 920 | 464.9741 | False | 3.98e-103 | McNemar | 6.36e-102 | True |
+| all trades | routed | xgb_cal | youden | 0.6324 | 0.6326 | 550 | 677 | 12.9389 | False | 0.000322 | McNemar | 0.00225 | True |
+| all trades | routed | xgb_cal | precision_50 | 0.9545 | 0.9548 | 92 | 211 | 45.9538 | False | 1.21e-11 | McNemar | 1.33e-10 | True |
+| all trades | routed | lr_cal | f1_max | 0.9216 | 0.9057 | 16947 | 8187 | 3052.4422 | False | <1e-300 | McNemar | <1e-300 | True |
+| all trades | routed | lr_cal | youden | 0.6324 | 0.5808 | 41950 | 13487 | 14612.7215 | False | <1e-300 | McNemar | <1e-300 | True |
+| all trades | routed | lr_cal | precision_50 | 0.9545 | 0.9552 | 4861 | 5240 | 14.1455 | False | 0.000169 | McNemar | 0.00135 | True |

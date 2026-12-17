@@ -1,0 +1,107 @@
+model_a,model_b,metric,test,a,b,diff,lo,hi,p,p_holm,reject,family,data
+tabpfn,xgb,pr_auc,paired bootstrap,0.3532,0.3494,0.0038,0.0011,0.0063,0.002,0.036000000000000004,True,"ranking, raw scores",equal data
+tabpfn,xgb,recall_at_p50,paired bootstrap,0.2695,0.2579,0.0116,0.0002,0.0234,0.05,0.8500000000000001,False,"ranking, raw scores",equal data
+tabpfn,xgb,top1_capture,paired bootstrap,0.1283,0.1252,0.0031,-0.0002,0.0061,0.068,1.0,False,"ranking, raw scores",equal data
+tabpfn,xgb,top2_capture,paired bootstrap,0.2141,0.212,0.0022,-0.0017,0.0065,0.31,1.0,False,"ranking, raw scores",equal data
+tabpfn,xgb,top5_capture,paired bootstrap,0.3856,0.383,0.0026,-0.0022,0.0072,0.282,1.0,False,"ranking, raw scores",equal data
+tabpfn,xgb,top1_precision,paired bootstrap,0.5684,0.5548,0.0136,-0.001,0.0272,0.068,1.0,False,"ranking, raw scores",equal data
+tabpfn,xgb,top2_precision,paired bootstrap,0.4804,0.4754,0.0049,-0.0039,0.0149,0.31,1.0,False,"ranking, raw scores",equal data
+tabpfn,xgb,top5_precision,paired bootstrap,0.3493,0.347,0.0024,-0.002,0.0065,0.282,1.0,False,"ranking, raw scores",equal data
+tabpfn,xgb,roc_auc,DeLong,0.8598,0.8595,0.0003,-0.0003,0.0009,0.3693462630884685,1.0,False,"ranking, raw scores",equal data
+tabpfn,lr,pr_auc,paired bootstrap,0.3532,0.2904,0.0629,0.055,0.0696,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,recall_at_p50,paired bootstrap,0.2695,0.1419,0.1277,0.092,0.1545,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,top1_capture,paired bootstrap,0.1283,0.1077,0.0206,0.0145,0.0267,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,top2_capture,paired bootstrap,0.2141,0.1848,0.0293,0.0226,0.0366,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,top5_capture,paired bootstrap,0.3856,0.337,0.0486,0.0405,0.0578,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,top1_precision,paired bootstrap,0.5684,0.4772,0.0912,0.0647,0.1171,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,top2_precision,paired bootstrap,0.4804,0.4145,0.0658,0.0503,0.0808,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,top5_precision,paired bootstrap,0.3493,0.3053,0.044,0.0368,0.0519,0.0,0.034,True,"ranking, raw scores",equal data
+tabpfn,lr,roc_auc,DeLong,0.8598,0.8457,0.0142,0.0122,0.0161,1.3370496660120585e-46,4.8133787976434104e-45,True,"ranking, raw scores",equal data
+xgb,lr,pr_auc,paired bootstrap,0.3494,0.2904,0.0591,0.0508,0.0665,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,recall_at_p50,paired bootstrap,0.2579,0.1419,0.116,0.0802,0.1447,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,top1_capture,paired bootstrap,0.1252,0.1077,0.0175,0.0123,0.0229,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,top2_capture,paired bootstrap,0.212,0.1848,0.0272,0.0195,0.0349,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,top5_capture,paired bootstrap,0.383,0.337,0.046,0.0375,0.0552,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,top1_precision,paired bootstrap,0.5548,0.4772,0.0776,0.0546,0.0996,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,top2_precision,paired bootstrap,0.4754,0.4145,0.0609,0.0438,0.0778,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,top5_precision,paired bootstrap,0.347,0.3053,0.0417,0.0345,0.0492,0.0,0.034,True,"ranking, raw scores",equal data
+xgb,lr,roc_auc,DeLong,0.8595,0.8457,0.0139,0.0118,0.0159,1.6950988297970385e-40,5.932845904289635e-39,True,"ranking, raw scores",equal data
+tabpfn_best,xgb,pr_auc,paired bootstrap,0.3517,0.3494,0.0023,-0.0009,0.0053,0.134,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,recall_at_p50,paired bootstrap,0.2586,0.2579,0.0007,-0.0104,0.0179,0.56,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,top1_capture,paired bootstrap,0.1263,0.1252,0.0011,-0.0024,0.0044,0.508,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,top2_capture,paired bootstrap,0.2133,0.212,0.0013,-0.0026,0.0053,0.534,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,top5_capture,paired bootstrap,0.3843,0.383,0.0013,-0.0038,0.0066,0.674,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,top1_precision,paired bootstrap,0.5597,0.5548,0.0048,-0.01,0.0193,0.508,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,top2_precision,paired bootstrap,0.4784,0.4754,0.0029,-0.006,0.0117,0.534,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,top5_precision,paired bootstrap,0.3481,0.347,0.0012,-0.0034,0.0061,0.674,1.0,False,"ranking, raw scores",practical
+tabpfn_best,xgb,roc_auc,DeLong,0.8595,0.8595,-0.0,-0.0006,0.0006,0.9518262053303512,1.0,False,"ranking, raw scores",practical
+routed,xgb_cal,pr_auc,paired bootstrap,0.3493,0.3494,-0.0001,-0.0007,0.0006,0.834,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,recall_at_p50,paired bootstrap,0.2577,0.2579,-0.0002,-0.0057,0.0046,0.776,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,top1_capture,paired bootstrap,0.1257,0.1252,0.0004,-0.0008,0.0016,0.566,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,top2_capture,paired bootstrap,0.2117,0.212,-0.0003,-0.0013,0.0006,0.57,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,top5_capture,paired bootstrap,0.383,0.383,0.0001,-0.0016,0.0017,1.0,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,top1_precision,paired bootstrap,0.5567,0.5548,0.0019,-0.0034,0.0068,0.566,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,top2_precision,paired bootstrap,0.4748,0.4754,-0.0007,-0.0029,0.0014,0.57,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,top5_precision,paired bootstrap,0.347,0.347,0.0001,-0.0015,0.0016,1.0,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,brier,paired bootstrap,0.0356,0.0356,0.0,-0.0,0.0,0.474,1.0,False,"routing, calibrated scores",equal data
+routed,xgb_cal,roc_auc,DeLong,0.8594,0.8595,-0.0002,-0.0003,0.0,0.12315596203072433,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,pr_auc,paired bootstrap,0.3493,0.3401,0.0092,0.0063,0.0121,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,tabpfn_cal,recall_at_p50,paired bootstrap,0.2577,0.2625,-0.0048,-0.0154,0.013,0.706,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,top1_capture,paired bootstrap,0.1257,0.1281,-0.0025,-0.0055,0.0004,0.094,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,top2_capture,paired bootstrap,0.2117,0.2139,-0.0022,-0.0059,0.0013,0.238,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,top5_capture,paired bootstrap,0.383,0.3845,-0.0015,-0.006,0.0031,0.502,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,top1_precision,paired bootstrap,0.5567,0.5676,-0.0109,-0.0241,0.0016,0.094,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,top2_precision,paired bootstrap,0.4748,0.4798,-0.005,-0.0135,0.0029,0.238,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,top5_precision,paired bootstrap,0.347,0.3484,-0.0013,-0.0054,0.0029,0.502,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,brier,paired bootstrap,0.0356,0.0356,0.0,-0.0001,0.0001,0.89,1.0,False,"routing, calibrated scores",equal data
+routed,tabpfn_cal,roc_auc,DeLong,0.8594,0.8595,-0.0001,-0.0008,0.0005,0.644560360310968,1.0,False,"routing, calibrated scores",equal data
+routed,lr_cal,pr_auc,paired bootstrap,0.3493,0.2765,0.0729,0.065,0.0804,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,recall_at_p50,paired bootstrap,0.2577,0.1369,0.1209,0.0947,0.1582,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,top1_capture,paired bootstrap,0.1257,0.1078,0.0179,0.0128,0.0231,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,top2_capture,paired bootstrap,0.2117,0.1839,0.0278,0.0204,0.0358,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,top5_capture,paired bootstrap,0.383,0.3369,0.0462,0.0377,0.0556,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,top1_precision,paired bootstrap,0.5567,0.4775,0.0793,0.0574,0.0997,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,top2_precision,paired bootstrap,0.4748,0.4124,0.0624,0.0459,0.0791,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,top5_precision,paired bootstrap,0.347,0.3052,0.0418,0.0346,0.0494,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,brier,paired bootstrap,0.0356,0.0376,-0.0019,-0.0022,-0.0017,0.0,0.029,True,"routing, calibrated scores",equal data
+routed,lr_cal,roc_auc,DeLong,0.8594,0.8455,0.0139,0.0119,0.0159,8.126306892482713e-41,2.4378920677448137e-39,True,"routing, calibrated scores",equal data
+tabpfn_cal,xgb_cal,brier,paired bootstrap,0.0356,0.0356,0.0,-0.0001,0.0001,0.97,0.97,False,"probabilities, calibrated scores",equal data
+tabpfn_cal,lr_cal,brier,paired bootstrap,0.0356,0.0376,-0.0019,-0.0022,-0.0017,0.0,0.004,True,"probabilities, calibrated scores",equal data
+xgb_cal,lr_cal,brier,paired bootstrap,0.0356,0.0376,-0.0019,-0.0022,-0.0017,0.0,0.004,True,"probabilities, calibrated scores",equal data
+tabpfn_best_cal,xgb_cal,brier,paired bootstrap,0.0357,0.0356,0.0,-0.0001,0.0001,0.428,0.856,False,"probabilities, calibrated scores",practical
+tabpfn_cal,xgb_cal,f1_max:f1,paired bootstrap,0.3698,0.379,-0.0093,-0.0129,-0.0059,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,xgb_cal,f1_max:precision,paired bootstrap,0.2795,0.2989,-0.0194,-0.023,-0.016,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,xgb_cal,f1_max:recall,paired bootstrap,0.5461,0.5178,0.0282,0.0224,0.0342,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,xgb_cal,precision_50:precision,paired bootstrap,0.5112,0.49,0.0212,0.0124,0.0295,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,xgb_cal,precision_50:recall,paired bootstrap,0.2601,0.2628,-0.0026,-0.0079,0.0024,0.308,1.0,False,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,xgb_cal,youden:balanced_accuracy,paired bootstrap,0.7453,0.7482,-0.0029,-0.0051,-0.0005,0.02,0.16199999999999998,False,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,lr_cal,f1_max:f1,paired bootstrap,0.3698,0.3369,0.0328,0.0268,0.0395,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,lr_cal,f1_max:precision,paired bootstrap,0.2795,0.2471,0.0324,0.0263,0.0391,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,lr_cal,f1_max:recall,paired bootstrap,0.5461,0.5295,0.0166,0.007,0.0269,0.004,0.044,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,lr_cal,precision_50:precision,paired bootstrap,0.5112,0.5053,0.0059,-0.0204,0.0336,0.666,1.0,False,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,lr_cal,precision_50:recall,paired bootstrap,0.2601,0.1369,0.1233,0.1101,0.1357,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_cal,lr_cal,youden:balanced_accuracy,paired bootstrap,0.7453,0.7305,0.0147,0.0115,0.0181,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+xgb_cal,lr_cal,f1_max:f1,paired bootstrap,0.379,0.3369,0.0421,0.0361,0.0491,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+xgb_cal,lr_cal,f1_max:precision,paired bootstrap,0.2989,0.2471,0.0519,0.0453,0.0592,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+xgb_cal,lr_cal,f1_max:recall,paired bootstrap,0.5178,0.5295,-0.0116,-0.0229,0.001,0.078,0.546,False,"fixed thresholds, calibrated scores",equal data
+xgb_cal,lr_cal,precision_50:precision,paired bootstrap,0.49,0.5053,-0.0153,-0.0418,0.0136,0.296,1.0,False,"fixed thresholds, calibrated scores",equal data
+xgb_cal,lr_cal,precision_50:recall,paired bootstrap,0.2628,0.1369,0.1259,0.1119,0.1404,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+xgb_cal,lr_cal,youden:balanced_accuracy,paired bootstrap,0.7482,0.7305,0.0177,0.0138,0.0214,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,xgb_cal,f1_max:f1,paired bootstrap,0.3773,0.379,-0.0018,-0.0031,-0.0004,0.018,0.16199999999999998,False,"fixed thresholds, calibrated scores",equal data
+routed,xgb_cal,f1_max:precision,paired bootstrap,0.2952,0.2989,-0.0037,-0.005,-0.0025,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,xgb_cal,f1_max:recall,paired bootstrap,0.5227,0.5178,0.0048,0.0028,0.0068,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,xgb_cal,precision_50:precision,paired bootstrap,0.4868,0.49,-0.0032,-0.0057,-0.0009,0.012,0.12,False,"fixed thresholds, calibrated scores",equal data
+routed,xgb_cal,precision_50:recall,paired bootstrap,0.266,0.2628,0.0033,0.0017,0.005,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,xgb_cal,youden:balanced_accuracy,paired bootstrap,0.7482,0.7482,-0.0,-0.0005,0.0005,0.892,1.0,False,"fixed thresholds, calibrated scores",equal data
+routed,lr_cal,f1_max:f1,paired bootstrap,0.3773,0.3369,0.0404,0.0345,0.0473,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,lr_cal,f1_max:precision,paired bootstrap,0.2952,0.2471,0.0481,0.0417,0.0553,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,lr_cal,f1_max:recall,paired bootstrap,0.5227,0.5295,-0.0068,-0.018,0.0058,0.282,1.0,False,"fixed thresholds, calibrated scores",equal data
+routed,lr_cal,precision_50:precision,paired bootstrap,0.4868,0.5053,-0.0185,-0.0452,0.0104,0.192,1.0,False,"fixed thresholds, calibrated scores",equal data
+routed,lr_cal,precision_50:recall,paired bootstrap,0.266,0.1369,0.1292,0.1156,0.1435,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+routed,lr_cal,youden:balanced_accuracy,paired bootstrap,0.7482,0.7305,0.0176,0.0139,0.0214,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",equal data
+tabpfn_best_cal,xgb_cal,f1_max:f1,paired bootstrap,0.3589,0.379,-0.0201,-0.0246,-0.0156,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",practical
+tabpfn_best_cal,xgb_cal,f1_max:precision,paired bootstrap,0.2608,0.2989,-0.0381,-0.0417,-0.0344,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",practical
+tabpfn_best_cal,xgb_cal,f1_max:recall,paired bootstrap,0.5752,0.5178,0.0574,0.0498,0.065,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",practical
+tabpfn_best_cal,xgb_cal,precision_50:precision,paired bootstrap,0.467,0.49,-0.023,-0.0319,-0.0132,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",practical
+tabpfn_best_cal,xgb_cal,precision_50:recall,paired bootstrap,0.2947,0.2628,0.032,0.0251,0.0384,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",practical
+tabpfn_best_cal,xgb_cal,youden:balanced_accuracy,paired bootstrap,0.7422,0.7482,-0.006,-0.0085,-0.0034,0.0,0.036000000000000004,True,"fixed thresholds, calibrated scores",practical
