@@ -18,7 +18,12 @@
 - **Statistics.** The day-blocked, month-stratified bootstrap of Phase 9, with the same
   replicates for every score vector. A result "over seeds" is the mean over the seeds, taken
   inside every replicate, so its CI covers the test sampling of the seed-averaged result;
-  paired differences use the same replicates; Holm within each experiment's family.
+  paired differences use the same replicates; Holm over each experiment's table. An experiment
+  listed in ``experiments.bootstrap_B`` uses that many replicates instead of
+  ``evaluation.bootstrap_B`` (the learning curve and drift: B = 10,000, D-039).
+- **Analysis only** (``experiment <name> --analysis-only``, ``analysis_only()``): the tables are
+  recomputed from the saved predictions; a model fit missing from the cache or a TabPFN job not
+  finished on disk stops the run (``StudyError``) instead of fitting or calling the API.
 """
 
 from __future__ import annotations
@@ -28,6 +33,9 @@ import json
 import logging
 import time
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -67,6 +75,44 @@ VC_SEED = 91  # the val_cal threshold subsample
 
 class StudyError(RuntimeError):
     """A Phase 10 experiment cannot run (missing inputs or an impossible setting)."""
+
+
+_ANALYSIS_ONLY: ContextVar[bool] = ContextVar("analysis_only", default=False)
+
+
+@contextmanager
+def analysis_only() -> Iterator[None]:
+    """Inside this block no model is fitted and no API call is made: every fit must come from
+    the cache and every TabPFN job must be finished on disk, otherwise ``StudyError``; any other
+    would-be API call raises ``tp.ApiBlocked`` (saved identical price quotes are reused)."""
+    token = _ANALYSIS_ONLY.set(True)
+    try:
+        with tp.api_blocked("Analysis only"):
+            yield
+    finally:
+        _ANALYSIS_ONLY.reset(token)
+
+
+def experiment_cfg(cfg: Config, exp: str) -> Config:
+    """``cfg`` with ``evaluation.bootstrap_B`` replaced by ``experiments.bootstrap_B[exp]``, if set
+    (D-039: more replicates where a Holm family is large)."""
+    B = (cfg["experiments"].get("bootstrap_B") or {}).get(exp)
+    if not B or int(B) == int(cfg["evaluation"]["bootstrap_B"]):
+        return cfg
+    data = cfg.to_dict()
+    data["evaluation"]["bootstrap_B"] = int(B)
+    return Config(data, source=cfg.source, root=cfg.root)
+
+
+def input_files(cfg: Config) -> list[Path]:
+    """The data and score files every experiment reads (those that exist), for the manifest."""
+    from settlefail.data.load import split_path
+    from settlefail.models import baselines
+
+    paths = [split_path(cfg, s) for s in ("train", "val_tune", "val_cal", "test")]
+    paths += [phase9.test_scores_path(cfg), phase9.lock_path(cfg)]
+    paths += [baselines.score_path(cfg, "val_cal"), phase7.score_path(cfg, "val_cal")]
+    return [p for p in paths if p.exists()]
 
 
 # --------------------------------------------------------------------------------------
@@ -296,6 +342,10 @@ def fit_local(
             scores = {k.removeprefix("s_"): z[k] for k in z.files if k.startswith("s_")}
             info = json.loads(str(z["info"]))
         return Fit(scores, {**info, "reused": True})
+    if _ANALYSIS_ONLY.get():
+        raise StudyError(
+            f"Analysis only: no saved fit for {exp} / {label} ({path.name}); nothing was fitted"
+        )
 
     pre = Preprocessor(FeatureSpec.from_config(cfg)).fit(X_fit)
     t0 = time.perf_counter()
@@ -444,6 +494,12 @@ def run_api(
     pending = [j for j in jobs if j.status == "planned"]
     info = {"jobs": len(jobs), "reused": len(jobs) - len(pending), "pending": len(pending)}
     run.info = info
+    if pending and _ANALYSIS_ONLY.get():
+        names = ", ".join(j.label for j in pending[:5])
+        raise StudyError(
+            f"Analysis only: {len(pending)} TabPFN job(s) of {exp} are not finished on disk "
+            f"({names}); no API call was made"
+        )
     if pending:
         usage = phase7.quote(cfg, pending, f"quotes_study_{slug(exp)}")
         budget = phase9.budget_info(cfg, pending, usage)
@@ -626,6 +682,19 @@ def holm(df: pd.DataFrame, cfg: Config, by: str | None = None) -> pd.DataFrame:
         return holm_family(df, B, alpha)
     parts = [holm_family(part, B, alpha) for _, part in df.groupby(by, sort=False)]
     return pd.concat(parts).loc[df.index]
+
+
+def holm_planned_and_grouped(df: pd.DataFrame, cfg: Config, by: str) -> pd.DataFrame:
+    """Holm over the whole table, the planned family (D-036), as ``p_holm`` / ``reject`` (the
+    primary result, D-039); beside it Holm within each value of ``by`` (D-038) as
+    ``p_holm_d038`` / ``reject_d038``. A larger family never gives a smaller adjusted p."""
+    out = holm(df, cfg)
+    if not len(out):
+        return out.assign(p_holm_d038=[], reject_d038=[])
+    grouped = holm(df, cfg, by=by)
+    out["p_holm_d038"] = grouped["p_holm"].to_numpy()
+    out["reject_d038"] = grouped["reject"].to_numpy()
+    return out
 
 
 def thresholds_from(y: np.ndarray, s: np.ndarray) -> dict[str, float]:

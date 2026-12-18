@@ -30,3 +30,4 @@ experiments:                     # dev train has about 41,000 rows
   cold_start_base_rows: 2000
   drift_context_rows: 5000
   context_selection: [[5000, 0.30]]
+  bootstrap_B: {learning-curve: 2000, drift: 2000}   # 10x evaluation.bootstrap_B, as in full mode

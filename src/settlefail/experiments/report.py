@@ -60,6 +60,12 @@ def _settings(cfg: Config) -> tuple[int, float]:
     return int(ev["bootstrap_B"]), float(ev["alpha"])
 
 
+def _exp_B(cfg: Config, exp: str) -> int:
+    """The replicates an experiment's saved results used (D-039), else the configured value."""
+    s = _summary(cfg, exp) or {}
+    return int(s.get("bootstrap_B") or c.experiment_cfg(cfg, exp)["evaluation"]["bootstrap_B"])
+
+
 def _ci_cell(r) -> str:
     return fmt_ci(float(r["estimate"]), float(r["lo"]), float(r["hi"]))
 
@@ -99,6 +105,8 @@ def _comparisons(
     out["B"] = [f"{v:.4f}" for v in df["b"]]
     out["difference [95% CI]"] = [_diff(r) for _, r in df.iterrows()]
     out["p (Holm)"] = [_p(v, B) for v in df["p_holm"]]
+    if "p_holm_d038" in df.columns:  # learning curve and drift: the D-038 grouping beside it
+        out["p (Holm, D-038 grouping)"] = [_p(v, B) for v in df["p_holm_d038"]]
     out["verdict"] = [
         _verdict(r, alpha, names(r["model_a"]), names(r["model_b"])) for _, r in df.iterrows()
     ]
@@ -183,6 +191,10 @@ def _setup(cfg: Config) -> list[str]:
     approved = int(e["approved_tokens"])
     tab_seeds = e.get("tabpfn_seeds") or {}
     fewer = ", ".join(f"{int(k):,} rows: seeds {v}" for k, v in tab_seeds.items())
+    more_B = {x: _exp_B(cfg, x) for x in (e.get("bootstrap_B") or {}) if _exp_B(cfg, x) != B}
+    more_B_text = "".join(
+        f"; {TITLES[x].lower()}: B = {b:,}" for x, b in more_B.items() if x in TITLES
+    )
     out = [
         "## 1. Setup",
         "",
@@ -200,13 +212,17 @@ def _setup(cfg: Config) -> list[str]:
         f"fewer seeds where the budget required it ({fewer or 'none'}); cold start uses seeds "
         f"{list(e.get('cold_start_seeds', e['seeds']))}. A result over seeds is the mean over "
         "seeds; its 95% CI comes from the Phase 9 day-blocked, month-stratified bootstrap "
-        f"(B = {B}) with the mean taken inside every replicate.",
+        f"(B = {B:,}{more_B_text}) with the mean taken inside every replicate.",
         "- **Comparisons** are paired (the same bootstrap replicates for both models), with Holm's "
-        "adjustment within each family: an experiment's table, or one question within it (each "
-        "model pair in the learning curve; TabPFN vs XGBoost, and settings within a model, in "
-        f"drift; D-038) (alpha = {alpha:g}). A bootstrap p of 0 is "
-        f"shown as p < {1 / B:.2g}. A verdict says *better* only when the Holm-adjusted p is "
-        "below alpha and the 95% CI of the difference excludes zero.",
+        "adjustment over each experiment's table, the family planned before the study ran "
+        f"(D-036; alpha = {alpha:g}). A bootstrap p is never below 1/B, so with B = 1,000 Holm "
+        "over the learning curve's 54 comparisons could never reach alpha; the learning curve "
+        "and drift therefore use more replicates (D-039). Their tables also show, beside this "
+        "primary p, the grouping used in stage1-v1.0 (D-038: one family per model pair in the "
+        "learning curve; TabPFN vs XGBoost, and settings within a model, in drift), which was "
+        "chosen after the first results were seen. A bootstrap p of 0 is shown as p < 1/B. A "
+        "verdict says *better* only when the primary Holm-adjusted p is below alpha and the 95% "
+        "CI of the difference excludes zero.",
         "- **Equal data** (the learning curve, the failure-rate sweep, cold start and the drift "
         "refits): XGBoost's training rows are exactly TabPFN's context rows, and each model's "
         "preprocessor is fitted on them. **Practical** (context selection): TabPFN's context "
@@ -231,7 +247,8 @@ def _learning_curve(cfg: Config) -> list[str]:
     s = _summary(cfg, exp)
     if not s or not s.get("complete"):
         return out + _not_ready(cfg, exp)
-    B, alpha = _settings(cfg)
+    _, alpha = _settings(cfg)
+    B = _exp_B(cfg, exp)
     m = _table(cfg, exp, "metrics")
     comp = _table(cfg, exp, "comparisons")
     wil = _table(cfg, exp, "wilcoxon")
@@ -281,7 +298,9 @@ def _learning_curve(cfg: Config) -> list[str]:
             "Learning curve: PR-AUC, top-1% capture and F1 vs training rows (log scale), "
             "mean over seeds with 95% CI bands",
         ),
-        "**Paired comparisons** (Holm within each model pair):",
+        f"**Paired comparisons** (B = {B:,}; p (Holm): Holm over all {len(comp)} comparisons of "
+        "this table, as planned, the primary result; beside it the D-038 grouping, Holm within "
+        "each model pair; D-039):",
         "",
         md(
             _comparisons(
@@ -493,7 +512,8 @@ def _drift(cfg: Config) -> list[str]:
     s = _summary(cfg, exp)
     if not s or not s.get("complete"):
         return out + _not_ready(cfg, exp)
-    B, alpha = _settings(cfg)
+    _, alpha = _settings(cfg)
+    B = _exp_B(cfg, exp)
     m = _table(cfg, exp, "metrics")
     comp = _table(cfg, exp, "comparisons")
     ctx = _table(cfg, exp, "contexts")
@@ -547,12 +567,14 @@ def _drift(cfg: Config) -> list[str]:
         "",
         md(_grid(m, ["month", "setting"], "model", "brier", ["xgb", "tabpfn"], keys)),
         fig(c.figure_name(exp), "Drift: PR-AUC, top-1% capture and Brier per test month"),
-        "**Paired comparisons** (Holm within each family):",
+        f"**Paired comparisons** (B = {B:,}; p (Holm): Holm over all {len(comp)} comparisons of "
+        "this table, as planned, the primary result; beside it the D-038 grouping, Holm within "
+        "each D-038 family; D-039):",
         "",
         md(
             _comparisons(
                 comp,
-                {"family": "Holm family", "month": "test month", "data": "data"},
+                {"family": "D-038 family", "month": "test month", "data": "data"},
                 B,
                 alpha,
                 names=_drift_name,
@@ -748,7 +770,7 @@ def guideline_rows(cfg: Config) -> pd.DataFrame:
                 {
                     "condition": f"training data of about {int(r['size']):,} rows",
                     "evidence (TabPFN - XGBoost)": f"PR-AUC {_diff(r)}, p (Holm) "
-                    f"{_p(r['p_holm'], B)}",
+                    f"{_p(r['p_holm'], _exp_B(cfg, 'learning-curve'))}",
                     "draft recommendation": _rec(_sign(r, alpha)),
                     "see": f"section {SECTION['learning-curve']}",
                 }
@@ -762,7 +784,7 @@ def guideline_rows(cfg: Config) -> pd.DataFrame:
                 {
                     "condition": f"training fail share {100 * r['fail_share']:g}%",
                     "evidence (TabPFN - XGBoost)": f"{what} {_diff(r)}, p (Holm) "
-                    f"{_p(r['p_holm'], B)}",
+                    f"{_p(r['p_holm'], _exp_B(cfg, 'failure-rate'))}",
                     "draft recommendation": _rec(_sign(r, alpha)),
                     "see": f"section {SECTION['failure-rate']}",
                 }

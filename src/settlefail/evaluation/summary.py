@@ -214,8 +214,12 @@ def _decisions(cfg: Config) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+RUNTIME_EXCLUDED = ("report",)  # its own runs would change this table at every rebuild
+
+
 def runtime_table(cfg: Config) -> pd.DataFrame:
-    """Wall-clock time per command, from the run manifests of this mode."""
+    """Wall-clock time per command, from the run manifests of this mode (``report`` excluded,
+    so that rebuilding the reports leaves them unchanged)."""
     runs = cfg.outputs_dir / "runs"
     rows: dict[str, dict] = {}
     for d in sorted(runs.iterdir()) if runs.exists() else []:
@@ -224,6 +228,8 @@ def runtime_table(cfg: Config) -> pd.DataFrame:
             continue
         m = read_json(path)
         if m.get("mode") != cfg.mode or m.get("duration_s") is None:
+            continue
+        if m.get("command") in RUNTIME_EXCLUDED:
             continue
         r = rows.setdefault(m["command"], {"command": m["command"], "runs": 0, "ok": 0, "s": []})
         r["runs"] += 1
@@ -352,7 +358,9 @@ def build_summary_report(cfg: Config) -> Path:
         "study). Wall-clock times of the runs on the build laptop (hardware in "
         "`environment.md`), from the run manifests in `outputs/runs/`. Some runs reused cached "
         "TabPFN jobs and fits, and some were stopped (daily API limit, checkpoints) and resumed, "
-        "so the longest run is the closest to a cold start and the total is the time spent:",
+        "so the longest run is the closest to a cold start and the total is the time spent. "
+        "The `report` command itself is not listed (its own runs would change this table at "
+        "every rebuild):",
         "",
         md(rt) if len(rt) else "*No run manifests found.*\n",
     ]

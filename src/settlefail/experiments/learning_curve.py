@@ -204,9 +204,10 @@ def run(cfg: Config, *, quote_only: bool = False) -> dict:
                         family=f"{a} vs {b}",
                     )
                 )
-    # one Holm family per model pair: with B bootstrap replicates no p is below 1/B, so one
-    # family of every pair could never reach alpha (D-038)
-    comps = c.holm(pd.DataFrame(comps), cfg, by="family")
+    # primary: Holm over the whole table, as planned (D-036), with B = experiments.bootstrap_B
+    # replicates so that the 1/B floor no longer blocks a family of 54 (D-039); beside it the
+    # D-038 grouping, one family per model pair
+    comps = c.holm_planned_and_grouped(pd.DataFrame(comps), cfg, by="family")
     save_table(comps, c.table_name(EXP, "comparisons"), cfg.tables_dir)
 
     from settlefail.evaluation.stats import wilcoxon_test

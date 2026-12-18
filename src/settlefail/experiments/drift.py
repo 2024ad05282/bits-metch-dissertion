@@ -212,7 +212,8 @@ def run(cfg: Config, *, quote_only: bool = False) -> dict:
 
     metrics = pd.DataFrame(rows)
     save_table(metrics, c.table_name(EXP, "metrics"), cfg.tables_dir)
-    comps = c.holm(pd.DataFrame(comps), cfg, by="family")  # D-038
+    # primary: Holm over the whole table, as planned (D-036/D-039); beside it the D-038 families
+    comps = c.holm_planned_and_grouped(pd.DataFrame(comps), cfg, by="family")
     save_table(comps, c.table_name(EXP, "comparisons"), cfg.tables_dir)
     save_table(pd.DataFrame(ctx_rows), c.table_name(EXP, "contexts"), cfg.tables_dir)
     _figure(cfg, metrics)

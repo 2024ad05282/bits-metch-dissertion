@@ -22,6 +22,8 @@ import logging
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -53,6 +55,30 @@ class TabPFNCheckpoint(RuntimeError):
     def __init__(self, message: str, status: str = "") -> None:
         super().__init__(message)
         self.status = status
+
+
+class ApiBlocked(RuntimeError):
+    """An API call was about to be made inside ``api_blocked()``; nothing was sent."""
+
+
+_API_BLOCKED: ContextVar[str | None] = ContextVar("api_blocked", default=None)
+
+
+@contextlib.contextmanager
+def api_blocked(reason: str) -> Iterator[None]:
+    """Inside this block the worker is never started: every would-be API call (scoring, quote,
+    smoke test) raises ``ApiBlocked`` instead. Saved price quotes are still read from disk."""
+    token = _API_BLOCKED.set(reason)
+    try:
+        yield
+    finally:
+        _API_BLOCKED.reset(token)
+
+
+def _check_api_allowed(what: str) -> None:
+    reason = _API_BLOCKED.get()
+    if reason is not None:
+        raise ApiBlocked(f"{reason}: no API call was made ({what})")
 
 
 def worker_python(cfg: Config) -> Path:
@@ -317,6 +343,7 @@ def score_job(
     if hit is not None:
         log.info("TabPFN job %s: reusing the finished result (no API call)", name)
         return hit
+    _check_api_allowed(f"job {name}")
     write_job(
         cfg, name, X_ctx, y_ctx, X_score, daily_limit_tokens=rcfg["daily_limit_tokens"], **options
     )
@@ -356,8 +383,16 @@ def quote_shapes(cfg: Config, shapes: list[dict], name: str = "quotes") -> tuple
     """Price ``shapes`` (train_rows, test_rows, n_estimators[, operation]), call by call.
 
     Free: only row and column counts are sent. Returns the quotes and the account usage.
+    Inside ``api_blocked()`` the saved result of an earlier, identical request is returned
+    instead (``ApiBlocked`` if there is none).
     """
     tcfg = cfg["tabpfn"]
+    if _API_BLOCKED.get() is not None:
+        saved = saved_quotes(cfg, shapes, name)
+        if saved is not None:
+            log.info("Price quotes %s: reusing the saved identical request (no API call)", name)
+            return saved
+        _check_api_allowed(f"price quote {name}")
     if not env_status(cfg.root, tcfg["token_env"])["token_set"]:
         raise TabPFNCheckpoint(
             f"Checkpoint 2: {tcfg['token_env']} is not set in .env. Please add it yourself.",
@@ -379,6 +414,22 @@ def quote_shapes(cfg: Config, shapes: list[dict], name: str = "quotes") -> tuple
     result = run_worker(cfg, out)
     raise_for_checkpoint(result, tcfg["token_env"])
     return result["quotes"], result.get("usage_before", {})
+
+
+def saved_quotes(cfg: Config, shapes: list[dict], name: str) -> tuple[list[dict], dict] | None:
+    """The quotes of an earlier successful request ``name`` for exactly ``shapes``, or ``None``."""
+    path = job_dir(cfg, name) / "result.json"
+    if not path.exists():
+        return None
+    result = json.loads(path.read_text(encoding="utf-8"))
+    quotes = result.get("quotes") or []
+    keys = ("train_rows", "test_rows", "n_estimators", "operation")
+    same = len(quotes) == len(shapes) and all(
+        all(q.get(k) == s[k] for k in keys if k in s) for q, s in zip(quotes, shapes, strict=True)
+    )
+    if result.get("status") != "ok" or not same:
+        return None
+    return quotes, result.get("usage_before", {})
 
 
 def full_split_rows(cfg: Config) -> dict[str, int]:
@@ -475,6 +526,7 @@ def run_smoke(cfg: Config) -> dict:
         tcfg["model_path"],
         tcfg["n_estimators"],
     )
+    _check_api_allowed("smoke test")
     result = run_worker(cfg, out)
     if result.get("calls"):
         append_usage(cfg, result)

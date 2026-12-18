@@ -568,6 +568,7 @@ def export_stage2(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     from settlefail.utils.manifest import RunContext
 
     with RunContext(cfg, "export-stage2") as run:
+        run.add_inputs(*stage2.input_files(cfg))
         try:
             summary = stage2.export(cfg)
         except (FileNotFoundError, phase9.LockError) as exc:
@@ -653,19 +654,31 @@ def experiment(
             "enforces its own limit.",
         ),
     ] = None,
+    analysis_only: Annotated[
+        bool,
+        typer.Option(
+            "--analysis-only",
+            help="Recompute the tables from the saved predictions only: no model is fitted and "
+            "no API call is made; stops (exit 2) if a fit or a TabPFN job is not saved (D-039).",
+        ),
+    ] = False,
 ) -> None:
     """Phase 10: the TabPFN-vs-XGBoost study (after the one-time test evaluation).
 
-    Exit codes: 2 missing inputs, 3 checkpoint 6 (budget), 4 no test evaluation yet,
-    5 stopped by the daily limit (run again after 00:00 UTC; finished jobs are reused)."""
+    Exit codes: 2 missing inputs (or, with --analysis-only, a missing saved result),
+    3 checkpoint 6 (budget), 4 no test evaluation yet, 5 stopped by the daily limit (run again
+    after 00:00 UTC; finished jobs are reused)."""
     cfg = _init(config)
     from settlefail.evaluation import phase9
     from settlefail.experiments import MODULES, ORDER, run_experiment
     from settlefail.experiments import common as c
     from settlefail.experiments.report import build_study_report
-    from settlefail.models.tabpfn import TabPFNCheckpoint
+    from settlefail.models.tabpfn import ApiBlocked, TabPFNCheckpoint
     from settlefail.utils.manifest import RunContext
 
+    if quote and analysis_only:
+        log.error("--quote and --analysis-only exclude each other")
+        raise typer.Exit(code=2)
     if daily_limit is not None:
         data = cfg.to_dict()
         data["tabpfn_runtime"]["daily_limit_tokens"] = int(daily_limit)
@@ -687,15 +700,17 @@ def experiment(
         return
     for n in names:
         with RunContext(cfg, f"experiment-{n}") as run:
+            run.add_inputs(*c.input_files(cfg))
+            run.log_metrics(analysis_only=analysis_only)
             try:
-                s = run_experiment(cfg, n)
+                s = run_experiment(cfg, n, analysis_only=analysis_only)
             except phase9.LockError as exc:
                 log.error("%s", exc)
                 raise typer.Exit(code=4) from exc
             except TabPFNCheckpoint as exc:
                 log.error("%s", exc)
                 raise typer.Exit(code=3) from exc
-            except (FileNotFoundError, c.StudyError) as exc:
+            except (FileNotFoundError, c.StudyError, ApiBlocked) as exc:
                 log.error("%s", exc)
                 raise typer.Exit(code=2) from exc
             tab = s.get("tabpfn") or {}
@@ -732,9 +747,15 @@ def experiment(
 def report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Regenerate every report from saved artifacts."""
     cfg = _init(config)
-    from settlefail.evaluation.report import build_all
+    from settlefail.evaluation.report import build_all, report_inputs
+    from settlefail.utils.manifest import RunContext
 
-    for path in build_all(cfg):
+    with RunContext(cfg, "report") as run:
+        run.add_inputs(*report_inputs(cfg))
+        built = build_all(cfg)
+        run.add_outputs(*built)
+        run.log_metrics(reports=[p.name for p in built])
+    for path in built:
         log.info("Report: %s", path)
 
 

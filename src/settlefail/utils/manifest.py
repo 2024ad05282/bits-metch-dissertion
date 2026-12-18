@@ -1,5 +1,12 @@
 """Run folders: ``<outputs>/runs/<timestamp>_<command>/`` with the resolved config, metrics,
-log and a manifest (git hash, package versions, dataset revision, seeds, data file hashes)."""
+log and a manifest (git hash, package versions, dataset revision, seeds, data file hashes).
+
+The git fields describe the code the run **started** with (``git_recorded_at: "start"``): HEAD,
+whether the tree was dirty, the changed files and ``code_diff_sha256`` (a hash of the uncommitted
+changes), so a run on uncommitted code can still be matched to its code. ``git_at_end`` repeats
+HEAD and the dirty flag when the run finished (a run that rewrites tracked reports ends dirty).
+Manifests written before 2026-12-18 have no ``git_recorded_at``: their git fields were read at
+the end of the run (D-040)."""
 
 from __future__ import annotations
 
@@ -15,7 +22,7 @@ import yaml
 from settlefail.config import Config
 from settlefail.utils.io import ensure_dir, sha256_file, write_json
 from settlefail.utils.logging import add_file_handler, remove_handler
-from settlefail.utils.system import git_info, package_versions
+from settlefail.utils.system import git_info, git_state, package_versions
 
 log = logging.getLogger(__name__)
 
@@ -46,8 +53,10 @@ class RunContext:
         self.outputs: list[Path] = []
         self._handler: logging.Handler | None = None
         self._t0 = 0.0
+        self._git_start: dict[str, Any] = {}
 
     def __enter__(self) -> RunContext:
+        self._git_start = git_state(self.cfg.root)  # before the run writes anything
         ensure_dir(self.dir)
         with (self.dir / "config.yaml").open("w", encoding="utf-8") as fh:
             yaml.safe_dump(self.cfg.to_dict(), fh, sort_keys=False, allow_unicode=True)
@@ -87,7 +96,9 @@ class RunContext:
             "duration_s": round(duration, 2),
             "config_source": self._rel(self.cfg.source) if self.cfg.source else None,
             "config_hash": self.cfg.hash(),
-            **git_info(self.cfg.root),
+            **self._git_start,
+            "git_recorded_at": "start",
+            "git_at_end": git_info(self.cfg.root),
             "dataset_repo": self.cfg.get_in("data.hf_repo"),
             "dataset_revision": self.cfg.get_in("data.hf_revision"),
             "seeds": {

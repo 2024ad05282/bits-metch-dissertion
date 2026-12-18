@@ -101,6 +101,9 @@ experiments:
   drift_context_rows: 100000     # static-recent and rolling contexts: the latest trades with known outcome
   context_selection: [[100000, 0.30]]   # failure-enriched (size, fail share) run with every seed; the
                                         # other strategies come from the learning curve and the sweep
+  bootstrap_B:                   # D-039: replicates for these experiments instead of evaluation.bootstrap_B;
+    learning-curve: 10000        # with B = 1000 no p is below 0.001, so Holm over the planned family
+    drift: 10000                 # of 54 comparisons could never reach 0.05
 
 # ---- Additions beyond the spec's starting values (each one is recorded in docs/decisions.md) ----
 audit:

@@ -38,6 +38,7 @@ EXPERIMENTS = {
     "threshold_rows": 300,
     "xgb_trials": 2,
     "approved_tokens": 10**9,
+    "bootstrap_B": {"learning-curve": 300, "drift": 300},  # D-039 (evaluation B is 200 in dev)
 }
 
 
@@ -137,6 +138,10 @@ def test_study_end_to_end_with_a_fake_api(cfg10, monkeypatch) -> None:
     tx = comp[(comp["model_a"] == "tabpfn") & (comp["model_b"] == "xgb")]
     assert set(tx["size"]) == {100, 300, n_train} and tx["p_holm"].notna().all()
     assert set(tx.loc[tx["size"] == 300, "seeds"]) == {1}  # common seeds only
+    # D-039: the planned family (the whole table) is primary, the D-038 grouping beside it
+    assert (comp["p_holm"] >= comp["p_holm_d038"] - 1e-12).all()
+    assert runs["learning-curve"]["bootstrap_B"] == 300 and runs["drift"]["bootstrap_B"] == 300
+    assert runs["failure-rate"]["bootstrap_B"] == int(cfg["evaluation"]["bootstrap_B"])
 
     # failure-rate sweep: exact shares
     fr = runs["failure-rate"]
@@ -183,3 +188,37 @@ def test_study_end_to_end_with_a_fake_api(cfg10, monkeypatch) -> None:
     for heading in ("## 1. Setup", "## 2. Learning curve", "## 5. Drift", "## 9. Draft"):
         assert heading in text
     assert "DRAFT for the student" in text and "not run yet" not in text
+    assert "p (Holm, D-038 grouping)" in text
+
+    # analysis only: the same tables again from the saved predictions, with no call at all
+    saved = {
+        name: pd.read_csv(cfg.tables_dir / f"study_{name}_comparisons.csv")
+        for name in ("learning_curve", "drift", "context_selection")
+    }
+    before = list(events)
+    for name in ("learning-curve", "drift", "context-selection"):
+        assert run_experiment(cfg, name, analysis_only=True)["complete"]
+    assert events == before  # no score and no quote (the saved quote is reused)
+    for name, table in saved.items():
+        again = pd.read_csv(cfg.tables_dir / f"study_{name}_comparisons.csv")
+        pd.testing.assert_frame_equal(again, table)
+
+
+def test_analysis_only_never_fits_or_calls_the_api(cfg10, monkeypatch) -> None:
+    events: list = []
+    _patch(monkeypatch, FakeAPI(cfg10, events, allow_test=True))
+    for name in ("failure-rate", "learning-curve", "drift"):
+        with pytest.raises(c.StudyError, match="Analysis only"):
+            run_experiment(cfg10, name, analysis_only=True)
+    assert events == []  # not even a free quote
+    cache = c.study_dir(cfg10) / "cache"
+    assert not cache.exists() or not any(cache.rglob("*.npz"))  # nothing was fitted
+    with tp.api_blocked("test"), pytest.raises(tp.ApiBlocked):
+        shapes = [{"scenario": "x", "train_rows": 10, "test_rows": 10, "n_estimators": 4}]
+        tp.quote_shapes(cfg10, shapes, name="never_saved")
+    assert events == []
+
+
+def test_cli_refuses_quote_with_analysis_only() -> None:
+    args = ["experiment", "drift", "--quote", "--analysis-only", "--config", "configs/dev.yaml"]
+    assert CliRunner().invoke(app, args).exit_code == 2

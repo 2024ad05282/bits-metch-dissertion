@@ -136,6 +136,18 @@ def schema_path(cfg: Config) -> Path:
     return stage1_dir(cfg) / "schema.json"
 
 
+def input_files(cfg: Config) -> list[Path]:
+    """The files ``export`` reads (those that exist), for the run manifest."""
+    from settlefail.data.load import split_path
+
+    paths = [split_path(cfg, s) for s in SPLITS]
+    paths += [phase6.calibrated_path(cfg), phase7.score_path(cfg, "val_cal")]
+    paths += [routing.score_path(cfg), phase9.test_scores_path(cfg), phase9.lock_path(cfg)]
+    for s in SPLITS:
+        paths += [reason.score_path(cfg, s), phase6.shap_path(cfg, s)]
+    return [p for p in paths if p.exists()]
+
+
 def contract_doc_path(cfg: Config) -> Path:
     """docs/stage2_contract.md in full mode; next to the dev files in dev mode."""
     if cfg.mode == "full":

@@ -808,3 +808,53 @@ unless stated.
 - **Reason:** each model pair answers its own question; with families of 18 the smallest
   possible adjusted p is 0.018. The change is mechanical (the 1/B floor, which holds whatever the
   data) and was made for both experiments the same way; the first run's tables are replaced.
+
+### D-039 · 2026-12-18 · Phase 10 · The planned Holm family is primary again, with B = 10,000
+- **Decision:** in the learning curve and drift, the primary multiple-comparison result is Holm
+  over each experiment's whole table, the family planned before the study ran (D-036): 54
+  comparisons in the learning curve, every comparison of the drift table. To make that family
+  usable, these two experiments use B = 10,000 bootstrap replicates instead of 1,000
+  (`experiments.bootstrap_B`), so the smallest possible adjusted p over 54 tests is 0.0054
+  instead of 0.054. The D-038 grouping (Holm within each model pair; within TabPFN vs XGBoost and
+  within settings of one model in drift) is shown beside it, at the same B, in the column
+  `p_holm_d038` / "p (Holm, D-038 grouping)". Verdicts and the draft guideline follow the primary
+  result.
+  - The tables are recomputed from the saved predictions only, with
+    `experiment <name> --analysis-only`: no model is fitted and no API call is made (a missing
+    saved fit or TabPFN job stops the run). The comparison sample, the seeds, the thresholds and
+    every score are unchanged; only the bootstrap replicates change, so the CIs of these two
+    experiments move slightly.
+  - The other experiments keep B = 1,000 and one Holm family per table: their families have at
+    most 20 comparisons, so the 1/B floor does not block them, and their grouping never changed.
+  - Decided on 2026-12-18 at the student's request (verification item 7), before the
+    B = 10,000 results were computed. Logged here before the rerun.
+- **Alternatives:** keep D-038 as the primary grouping (it was chosen after the first test
+  results were seen, so it can be read as post hoc); B = 10,000 for every experiment (changes
+  every CI of the study and is not needed for the floor problem); report only the B = 1,000
+  single family (no comparison could ever be significant, which says nothing about the data).
+- **Reason:** the family is again the one planned before any result was seen; the only change
+  is more replicates, a precision setting that does not depend on the data. Showing both
+  groupings lets the reader see that the conclusion does not hinge on the choice.
+
+### D-040 · 2026-12-18 · Phase 11 · Run manifests that pin the code; no API calls in re-analyses
+- **Decision:**
+  - A run manifest now records the git state at the **start** of the run (`git_recorded_at:
+    "start"`): HEAD, the dirty flag, the changed files (`git status --porcelain`, untracked
+    included, at most 200 lines) and `code_diff_sha256`, a hash of `git diff HEAD` plus the
+    untracked files under `src/`, `configs/` and `tests/`. `git_at_end` keeps HEAD and the dirty
+    flag at the end. Before this change the git fields were read at the end of a run, after it
+    had rewritten tracked reports, so 49 of 50 manifests say "dirty" (VERIFICATION.md).
+  - `report` now writes a manifest (inputs: the summary artifact of every report). The runtime
+    table of `stage1_summary.md` leaves the `report` command out, so a rebuild still changes no
+    report.
+  - The Phase 10 (`experiment`) and `export-stage2` manifests list their input files with hashes
+    (data splits, the Phase 9 scores and lock, the val_cal score files).
+  - `--analysis-only` and `tp.api_blocked()`: inside them the TabPFN worker is never started
+    (scoring, price quotes, smoke test); a saved identical price quote is reused. Context
+    selection asks for free price quotes of its context sizes on every run, so its earlier
+    reruns (2026-12-17) contacted the API for quotes; no tokens were charged (quotes are free).
+- **Alternatives:** keep end-of-run git fields (cannot tell uncommitted code from rewritten
+  reports); store the full diff in every manifest (large; the hash identifies the code and the
+  diff itself stays in git once committed).
+- **Reason:** spec section 7 (every run writes a manifest with the git hash and data file
+  hashes); deviations 13 and 14 of `reports/VERIFICATION.md`.

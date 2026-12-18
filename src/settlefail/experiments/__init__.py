@@ -25,8 +25,20 @@ ORDER = (
 )
 
 
-def run_experiment(cfg: Config, name: str, *, quote_only: bool = False) -> dict:
+def run_experiment(
+    cfg: Config, name: str, *, quote_only: bool = False, analysis_only: bool = False
+) -> dict:
+    """Run one experiment. ``analysis_only``: recompute its tables from the saved predictions
+    only (no fit, no API call; ``common.StudyError`` if something is not saved)."""
     if name not in MODULES:
         raise ValueError(f"Unknown experiment {name!r}; choose from {', '.join(MODULES)}")
+    from settlefail.experiments import common
+
     module = import_module(f"settlefail.experiments.{MODULES[name]}")
-    return module.run(cfg, quote_only=quote_only)
+    cfg = common.experiment_cfg(cfg, name)  # its bootstrap B (D-039)
+    if not analysis_only:
+        return module.run(cfg, quote_only=quote_only)
+    if quote_only:
+        raise ValueError("quote_only and analysis_only exclude each other")
+    with common.analysis_only():
+        return module.run(cfg)

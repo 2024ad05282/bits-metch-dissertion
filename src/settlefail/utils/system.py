@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata as md
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -119,6 +121,42 @@ def git_info(root: Path) -> dict[str, Any]:
     return {
         "git_hash": head or "uncommitted",
         "git_dirty": bool(status) if status is not None else None,
+    }
+
+
+# untracked files in these folders are code or settings: their content enters code_diff_sha256
+CODE_DIRS = ("src/", "configs/", "tests/")
+
+
+def git_state(root: Path, max_files: int = 200) -> dict[str, Any]:
+    """``git_info`` plus what differs from HEAD, so a run on uncommitted code still names its code.
+
+    - ``git_changed_files``: the ``git status --porcelain`` lines (untracked files included),
+      at most ``max_files`` of them; ``git_changed_count`` is the full count.
+    - ``code_diff_sha256``: a hash of ``git diff HEAD`` (every tracked change) and of the
+      untracked files under ``CODE_DIRS``. Two runs with the same HEAD and the same hash ran the
+      same code; the hash is ``None`` for a clean tree.
+    """
+    info = git_info(root)
+    status = run_cmd(["git", "status", "--porcelain", "--untracked-files=all"], cwd=root)
+    lines = [line.strip() for line in (status or "").splitlines() if line.strip()]
+    digest = None
+    if lines:
+        h = hashlib.sha256((run_cmd(["git", "diff", "HEAD"], cwd=root) or "").encode("utf-8"))
+        for line in sorted(lines):
+            m = re.match(r"^(\S{1,2})\s+(.+)$", line)  # "XY path" (run_cmd strips the first space)
+            if not m or m[1] != "??":
+                continue
+            rel = m[2].strip().strip('"')
+            if rel.startswith(CODE_DIRS) and (Path(root) / rel).is_file():
+                h.update(rel.encode("utf-8"))
+                h.update((Path(root) / rel).read_bytes())
+        digest = h.hexdigest()
+    return {
+        **info,
+        "git_changed_count": len(lines),
+        "git_changed_files": lines[:max_files],
+        "code_diff_sha256": digest,
     }
 
 

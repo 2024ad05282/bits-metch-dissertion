@@ -2847,3 +2847,16 @@ def build_all(cfg: Config) -> list[Path]:
         else:
             log.info("Skipping %s (artifacts not found)", name)
     return built
+
+
+def report_inputs(cfg: Config) -> list[Path]:
+    """The summary artifact of every report (a folder stands for its JSON files), for the
+    ``report`` run manifest."""
+    paths: list[Path] = []
+    for _, _, needs in REPORTS:
+        p = needs(cfg)
+        if p.is_dir():
+            paths += sorted(p.glob("*.json"))
+        elif p.exists():
+            paths.append(p)
+    return paths
