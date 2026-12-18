@@ -177,7 +177,7 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 
 | Phase | Topic | Dev mode | Full mode | Committed |
 |---|---|---|---|---|
-| 0 | Stage 2 bootstrap and Stage 1 check | [ ] | [ ] | [ ] |
+| 0 | Stage 2 bootstrap and Stage 1 check | [x] | [x] | [x] |
 | 1 | Inputs, cost calculator, assumptions doc | [ ] | [ ] | [ ] |
 | 2 | Pre-registration and evidence rules (07) | [ ] | [ ] | [ ] |
 | 3 | Confidence, decision table, capacity, break-even: the engine | [ ] | [ ] | [ ] |
@@ -185,3 +185,17 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 | M5 | Preliminary results and the mid-term report | [ ] | [ ] | [ ] |
 
 ## Stage 2 log
+
+- 2026-12-18 · Stage 2 Phase 0 done: spec saved verbatim (`docs/STAGE2_MIDTERM_SPEC.md`);
+  `settlefail.stage2` skeleton, `configs/stage2.yaml` (spec values plus marked additions,
+  D-054), dev overrides in `configs/dev.yaml`, Stage 2 commands on the main CLI. `stage2-check`
+  passes in dev and full mode (37 checks, `reports/tables/stage2_input_check.csv`): tree clean,
+  `stage1-freeze` and `stage1-v1.0` present, test lock complete, contract files unchanged since
+  `stage1-v1.0` and valid, probabilities in range, reasons sum to 1, SHAP names among the 20
+  features, one-to-one joins, labels consistent, rows and fail rates equal to Stage 1's
+  `split_summary.csv`. Checksums in `outputs/stage2/stage1_inputs.json`. `s2_tune`: 134,979
+  trades over 24 settlement days, fail rate 2.34% (reason mix ssi 32.0%, shortfall 23.4%,
+  unmatched 18.5%, other 26.0%). Flagged threshold 0.153564 (routed F1-max, `routing.json`).
+  D-039 shift re-read: val_cal 2.31% / ROC-AUC 0.8515, test 4.47% / 0.8630, months 22-23 5.64%.
+  Scope guard (s2_tune only) and label firewall tested. Decisions D-041 to D-056. 157 tests
+  passing.
