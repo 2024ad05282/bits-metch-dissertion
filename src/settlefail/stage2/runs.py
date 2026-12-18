@@ -55,9 +55,9 @@ def code_changes(cfg: Config) -> list[str]:
     return out
 
 
-@contextmanager
-def stage2_run(cfg: Config, command: str, verify_contract: bool = True) -> Iterator[RunContext]:
-    """A Stage 2 run folder with a manifest pinned to the code (see the module docstring)."""
+def preflight(cfg: Config, verify_contract: bool = True) -> list[str]:
+    """Raise ``UnpinnedRun`` (full mode, uncommitted code) or ``ContractChanged``; returns the
+    uncommitted code changes (empty in a pinned run)."""
     changes = code_changes(cfg)
     if changes and cfg.mode == "full" and s2(cfg)["pinned_runs"]["require_clean_code"]:
         raise UnpinnedRun(
@@ -66,6 +66,13 @@ def stage2_run(cfg: Config, command: str, verify_contract: bool = True) -> Itera
         )
     if verify_contract:
         io.verify_stage1_inputs(cfg)
+    return changes
+
+
+@contextmanager
+def stage2_run(cfg: Config, command: str, verify_contract: bool = True) -> Iterator[RunContext]:
+    """A Stage 2 run folder with a manifest pinned to the code (see the module docstring)."""
+    changes = preflight(cfg, verify_contract)
     with RunContext(cfg, command) as run:
         run.log_metrics(code_clean=not changes, scope=io.scope(cfg))
         if verify_contract:

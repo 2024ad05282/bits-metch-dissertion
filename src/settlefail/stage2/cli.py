@@ -102,10 +102,41 @@ def stage2_check(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     )
 
 
+def _preflight(cfg: Config, verify_contract: bool = True) -> None:
+    """The checks of ``stage2_run`` up front, with the refusals turned into exit codes."""
+    from settlefail.stage2 import io
+    from settlefail.stage2.runs import UnpinnedRun, preflight
+
+    try:
+        preflight(cfg, verify_contract)
+    except UnpinnedRun as exc:
+        log.error("%s", exc)
+        raise typer.Exit(code=4) from exc
+    except io.ContractChanged as exc:
+        log.error("%s", exc)
+        raise typer.Exit(code=1) from exc
+
+
+def _docs(cfg: Config, run) -> list:
+    from settlefail.stage2 import docs
+
+    written = [docs.write_assumptions(cfg)]
+    run.add_inputs(cfg.root / "configs" / "stage2.yaml")
+    run.add_outputs(*written)
+    for p in written:
+        log.info("Wrote %s", p)
+    return written
+
+
 def stage2_docs(config: ConfigOpt = DEFAULT_CONFIG) -> None:
-    """Generate docs/stage2_assumptions.md (and, from Phase 3, docs/stage2_decision_table.md)."""
-    _init(config)
-    _not_ready("Phase 1")
+    """Generate docs/stage2_assumptions.md (and, from Phase 3, docs/stage2_decision_table.md)
+    from the config and the code (dev mode writes to outputs/dev/stage2/)."""
+    cfg = _init(config)
+    from settlefail.stage2.runs import stage2_run
+
+    _preflight(cfg, verify_contract=False)
+    with stage2_run(cfg, "stage2-docs", verify_contract=False) as run:
+        _docs(cfg, run)
 
 
 def stage2_prereg(config: ConfigOpt = DEFAULT_CONFIG) -> None:
