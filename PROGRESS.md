@@ -207,3 +207,10 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
   hour). `docs/stage2_assumptions.md` generated from the config by `stage2-docs` (61 parameters,
   each with unit, source and the final's ±50% range or tuning grid). Label-firewall scan of the
   eight label-free modules. 196 tests passing.
+- 2026-12-18 · Stage 2 Phase 2 started: safe rule language (`stage2/rules.py`: all/any clauses,
+  10 operators, no eval, columns and category values validated, nulls never match a comparison,
+  `{quantile: q}` resolved on train rows), the spec's draft `configs/stage2_rules.yaml`, and the
+  pre-registration generator (`stage2-prereg --draft`). Label-free data check on train: every
+  category value used by a rule exists; firing shares 0.4% (OTH_PERIOD_END_STRESS) to 25.6%
+  (UNM_LATE_INSTRUCTION); volatility q0.90 = 19.18; high-value limit EUR 49,753,716.
+  **Waiting at checkpoint 2** (pre-registration review); no label-based Stage 2 run yet.
