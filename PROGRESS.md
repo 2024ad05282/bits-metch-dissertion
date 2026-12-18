@@ -178,7 +178,7 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 | Phase | Topic | Dev mode | Full mode | Committed |
 |---|---|---|---|---|
 | 0 | Stage 2 bootstrap and Stage 1 check | [x] | [x] | [x] |
-| 1 | Inputs, cost calculator, assumptions doc | [ ] | [ ] | [ ] |
+| 1 | Inputs, cost calculator, assumptions doc | [x] | [x] | [x] |
 | 2 | Pre-registration and evidence rules (07) | [ ] | [ ] | [ ] |
 | 3 | Confidence, decision table, capacity, break-even: the engine | [ ] | [ ] | [ ] |
 | 4 | Baselines, day simulator, metrics | [ ] | [ ] | [ ] |
@@ -199,3 +199,11 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
   D-039 shift re-read: val_cal 2.31% / ROC-AUC 0.8515, test 4.47% / 0.8630, months 22-23 5.64%.
   Scope guard (s2_tune only) and label firewall tested. Decisions D-041 to D-056. 157 tests
   passing.
+- 2026-12-18 · Stage 2 Phase 1 done: `io.load_period` (contract columns + the 20 features, no
+  labels, sorted by settlement day) and `io.load_labels` (separate, scope-guarded); `n_day` per
+  settlement day (`io.day_counts`, partial first and last days kept). Vectorised cost calculator
+  (`stage2/cost.py`): L_r, EP, EPA_a, K_a, NB_a and V_a over the whole reason distribution;
+  missing inputs raise. Worked example reproduced exactly (EPA EUR 168, NB EUR 148, V EUR 592 per
+  hour). `docs/stage2_assumptions.md` generated from the config by `stage2-docs` (61 parameters,
+  each with unit, source and the final's ±50% range or tuning grid). Label-firewall scan of the
+  eight label-free modules. 196 tests passing.
