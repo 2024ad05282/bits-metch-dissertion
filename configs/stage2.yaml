@@ -1,0 +1,117 @@
+# Stage 2 parameters (docs/STAGE2_MIDTERM_SPEC.md, section 4: the starting values, unchanged),
+# plus the documented additions at the end (docs/decisions.md, D-041 onwards).
+# The Stage 2 config loader (settlefail.stage2.config) merges this file under configs/dev.yaml or
+# configs/full.yaml; the `stage2:` block of configs/dev.yaml holds the dev overrides.
+# docs/stage2_assumptions.md is generated from this file: never edit that document by hand.
+stage2:
+  scope: midterm                           # midterm: s2_tune only (this spec); the full Stage 2 spec sets final
+  inputs:
+    contract_dir: outputs/stage1
+    features_dir: data/processed/full
+    p_fail_column: p_fail_final            # engine input; the other p_fail columns are compared in the final
+  periods:                                 # [first, last] trade month, inclusive, as in Stage 1
+    day_col: settle_date
+    s2_tune_months: [19, 19]               # val_cal month 19: every result in this scope
+    s2_holdout_months: [20, 20]            # val_cal month 20: final only (refused while scope is midterm)
+    test_months: [21, 24]                  # final only (refused while scope is midterm)
+  dev:
+    days_per_period: 5
+  actions: [fix_ssi, arrange_borrow, chase_confirmation, escalate, no_action]
+  reason_to_action:
+    ssi_problem: fix_ssi
+    shortfall: arrange_borrow
+    unmatched: chase_confirmation
+    other: escalate
+  money:
+    currency: {value: EUR, source: "assumption: the dataset has no currency column"}
+    bank_bears_penalty: {value: true, source: "assumption: every fail costs the bank its penalty (upper bound)"}
+    fail_fixed_cost_eur: {value: 0, source: "assumption: the proposal formula is penalty-only; varied in the final"}
+  penalty_rate_bp_per_day:                 # CSDR cash penalty, in bp of notional per business day of fail
+    equity:          {value: 1.0, source: "Reg (EU) 2017/389: shares with a liquid market (assumes every equity is liquid)"}
+    corporate_bond:  {value: 0.2, source: "Reg (EU) 2017/389: non-sovereign debt"}
+    government_bond: {value: 0.1, source: "Reg (EU) 2017/389: sovereign debt"}
+    etf:             {value: 0.5, source: "to confirm: assumed residual 'other instruments' category"}
+    repo:            {value: 0.1, source: "to confirm: assumed penalty on sovereign-bond collateral"}
+  days_late_by_reason:                     # business days a fail lasts; assumption (no days-late column)
+    ssi_problem: {value: 1, source: assumption}
+    shortfall:   {value: 3, source: assumption}
+    unmatched:   {value: 1, source: assumption}
+    other:       {value: 3, source: assumption}
+  action_params:                           # assumptions for the student to confirm (no confidential data)
+    fix_ssi:            {hours: 0.25, cost_eur: 20, cost_bp_notional: 0.0, source: assumption}
+    arrange_borrow:     {hours: 0.50, cost_eur: 50, cost_bp_notional: 0.2, source: "assumption: fixed cost + lending-fee proxy"}
+    chase_confirmation: {hours: 0.25, cost_eur: 10, cost_bp_notional: 0.0, source: assumption}
+    escalate:           {hours: 0.50, cost_eur: 50, cost_bp_notional: 0.0, source: assumption}
+    no_action:          {hours: 0.0,  cost_eur: 0,  cost_bp_notional: 0.0, source: definition}
+  effectiveness:                           # P(action prevents the fail | true reason); assumption
+    fix_ssi:            {ssi_problem: 0.85, shortfall: 0.00, unmatched: 0.00, other: 0.00}
+    arrange_borrow:     {ssi_problem: 0.00, shortfall: 0.75, unmatched: 0.00, other: 0.00}
+    chase_confirmation: {ssi_problem: 0.00, shortfall: 0.00, unmatched: 0.80, other: 0.00}
+    escalate:           {ssi_problem: 0.50, shortfall: 0.50, unmatched: 0.50, other: 0.50}
+  capacity:
+    budgets: [0.01, 0.02, 0.05]            # the proposal's daily review budgets
+    primary_budget: 0.02
+    reference_hours_per_review: 0.25       # H_day = budget × n_day × this
+    count_budget_check: true               # secondary: every review counts as one trade
+  confidence:
+    points: {rule_agree: 2, rule_conflict: -2, shap_agree: 1, shap_conflict: -1}
+    margin_high: 0.40                      # +1 point if the top-two reason margin is at least this
+    margin_low: 0.15                       # -1 point if the margin is below this
+    high_min_score: 3
+    medium_min_score: 1
+    feature_cause_map:                     # domain knowledge; unlisted features count as general risk
+      ssi_problem: [ssi_match_status, ssi_age_days]
+      shortfall: [obligation_coverage_ratio, chain_depth]
+      unmatched: [hours_to_confirmation, amendment_count, allocation_delay_hrs,
+                  instruction_hour_bucket, abs_price_deviation_bps]
+      other: [holiday_in_settlement_window, is_cross_border, corporate_action_in_window,
+              is_period_end, market_volatility_level]
+  escalation:
+    high_value_notional_quantile: 0.995    # quantile of train notional
+    high_value_min_p_fail: 0.05
+    unexplained_min_p_fail: 0.25
+    cold_start_enabled: true
+  tuning:                                  # pre-registered now; used in the final, on s2_tune only
+    objective: net_saving_at_primary_budget
+    max_escalation_share: 0.30             # of reviewed trades
+    grid:
+      high_value_notional_quantile: [0.99, 0.995, 0.999]
+      unexplained_min_p_fail: [0.15, 0.25, 0.35]
+      margin_high_low: [[0.30, 0.10], [0.40, 0.15], [0.50, 0.20]]
+  flagged_threshold: f1_max                # Stage 1's F1-maximising threshold for p_fail_final
+  static_rules:                            # baseline: single conditions, fixed priority, no P(fail), no notional
+    tie_break_seeds: [0, 1, 2, 3, 4]
+    rules:
+      - {priority: 1, action: fix_ssi, any: [{col: ssi_match_status, op: in, value: [mismatch, missing]}]}
+      - {priority: 2, action: arrange_borrow, any: [{col: obligation_coverage_ratio, op: "<", value: 1.0}]}
+      - {priority: 3, action: chase_confirmation, any: [{col: hours_to_confirmation, op: ">", value: 24},
+                                                         {col: hours_to_confirmation, op: isnull},
+                                                         {col: amendment_count, op: ">=", value: 2}]}
+      - {priority: 4, action: escalate, all: [{col: holiday_in_settlement_window, op: "==", value: 1},
+                                              {col: is_cross_border, op: "==", value: 1}]}
+  multiclass_xgb:
+    optuna_trials: 20                      # dev: 5
+  stats:
+    bootstrap_B: 1000                      # dev: 200
+    alpha: 0.05
+  # The final's experiments: pre-registered now, used later
+  sensitivity:
+    factors: [0.5, 1.5]
+    groups: [penalty_rate, days_late, action_cost, effectiveness]
+    modes: [consistent, misspecified]
+    fail_fixed_cost_eur: [0, 100, 250]
+  reason_mix:
+    target_fail_share: {shortfall: 0.60}
+  t_plus_1:
+    effectiveness_multiplier: {value: 0.7, source: assumption}
+  # The agent settings are added with the agent layer (full Stage 2 spec)
+
+  # ---- Additions beyond the spec's starting values (each one is recorded in docs/decisions.md) ----
+  rules_file: configs/stage2_rules.yaml    # the pre-registered evidence rules and keep criteria
+  sources:                                 # rule 7: a source for the groups whose values carry none above
+    effectiveness: "assumption: no public data on how often each action prevents a fail"
+    capacity: "budgets: the proposal's daily review shares; hours per review: assumption"
+    escalation: "assumption: limits for the student to confirm; tuned in the final on s2_tune only"
+    confidence: "assumption: points, margins and the feature-cause map from domain knowledge"
+  pinned_runs:
+    require_clean_code: true               # full mode refuses to run on uncommitted src/, configs/ or tests/

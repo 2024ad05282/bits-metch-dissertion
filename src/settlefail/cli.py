@@ -829,6 +829,12 @@ def run_all(
     )
 
 
+# Stage 2 commands (docs/STAGE2_MIDTERM_SPEC.md, section 6) live in their own module
+from settlefail.stage2.cli import register as _register_stage2  # noqa: E402
+
+_register_stage2(app)
+
+
 def main() -> None:
     app()
 

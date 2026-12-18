@@ -858,3 +858,191 @@ unless stated.
   diff itself stays in git once committed).
 - **Reason:** spec section 7 (every run writes a manifest with the git hash and data file
   hashes); deviations 13 and 14 of `reports/VERIFICATION.md`.
+
+---
+
+## Stage 2 (mid-term scope: `docs/STAGE2_MIDTERM_SPEC.md`)
+
+Entries from D-041 on belong to Stage 2. The first group (D-041 to D-053) records the decisions the
+spec asks for at the start (its section 2).
+
+### D-041 · 2026-12-18 · Stage 2 Phase 0 · The mid-term scope
+- **Decision:** the mid-term builds only Phases 0–4 and M5 of Stage 2 (the deterministic action
+  engine, its baselines, the day simulator and preliminary results), on `s2_tune` (val_cal trade
+  month 19) only. `s2_holdout` (val_cal month 20) and test (months 21–24) stay untouched until the
+  final: while `stage2.scope` is `midterm`, `load_period`, `load_labels` and every `--period`
+  option refuse them. The one exception is the Phase 0 structural check (row counts, join status,
+  inconsistent label rows and overall fail rates, all already published by Stage 1).
+- **Alternatives:** build the agent layer now; use all of val_cal for preliminary results.
+- **Reason:** the student's mid-term needs the engine and a report; keeping month 20 and test
+  unseen keeps the final's holdout validation and one-time test evaluation honest.
+
+### D-042 · 2026-12-18 · Stage 2 Phase 0 · Tuning on month 19, validating on month 20 (final)
+- **Decision:** in the final, Stage 2's few thresholds are tuned on val_cal month 19 (`s2_tune`)
+  and validated once on month 20 (`s2_holdout`), then the engine is frozen before test.
+- **Alternatives:** tune on train or val_tune; tune on all of val_cal; cross-fit over val_cal days.
+- **Reason:** Stage 1 scores (calibrated P(fail), P(reason | fail), SHAP) exist only for val_cal
+  and test, so the engine can only be run, and therefore tuned, on val_cal. Splitting val_cal by
+  month keeps one untouched validation month.
+
+### D-043 · 2026-12-18 · Stage 2 Phase 0 · The action is chosen by its expected value over the reason distribution
+- **Decision:** each acting action's net benefit is NB_a = P(fail) × Σ_r q_r × E[a, r] × L_r − K_a,
+  summed over all four reasons, and the decision table picks the highest NB (contribution N1).
+- **Alternatives:** "most likely reason → its action" (the naive rule, kept as ablation A4);
+  thresholds on each reason probability.
+- **Reason:** when the cause is uncertain, an action that works for any cause (escalation) can be
+  worth more than a direct fix for the most likely cause; under the cost model this choice
+  maximises the expected net saving per trade (Proposition 1), and the naive rule is a special
+  case (Proposition 2).
+
+### D-044 · 2026-12-18 · Stage 2 Phase 0 · The order of the decision table
+- **Decision:** the spec's order, first match wins: (1) high value and P(fail) ≥ 0.05 → escalate
+  (tier 1); (2) no acting action with NB > 0 → no_action; (3) low confidence and NB_escalate > 0
+  → escalate; (4) high unexplained risk (no kept rule fires) and NB_escalate > 0 → escalate;
+  (5) cold-start counterparty and NB_escalate > 0 → escalate; (6) otherwise the action with the
+  highest NB.
+- **Alternatives:** money first (rule 2 before rule 1); escalation rules before the value check;
+  a scoring function instead of an ordered table.
+- **Reason:** rule 1 is the guardrail that a high-value risky trade is never closed automatically,
+  so it must come before "No action". Rule 2 next means an escalation (rules 3–5) is only chosen
+  when it pays, so escalations never spend capacity on trades that are not worth any action.
+  Every outcome carries a reason code, so an analyst can read why it was chosen.
+
+### D-045 · 2026-12-18 · Stage 2 Phase 0 · An hours budget derived from the proposal's review shares
+- **Decision:** each day's capacity is H_day = b × n_day × 0.25 analyst hours, for the proposal's
+  budgets b = 1%, 2% and 5% (n_day = all trades settling that day in the period), and trades are
+  selected by a greedy knapsack on hours. A count budget (k = ⌈b × n_day⌉ trades, every review
+  counting as one) is reported as a secondary check.
+- **Alternatives:** a count budget only (as in Stage 1's daily top-k); a fixed number of hours per
+  day.
+- **Reason:** the proposal states budgets as shares of daily trades; actions take different
+  analyst times (0.25 or 0.5 h), so a count budget would treat a borrow like a phone call. The
+  reference of 0.25 h per review makes the hours budget equal to the count budget when every
+  action takes 0.25 h.
+
+### D-046 · 2026-12-18 · Stage 2 Phase 0 · An expected-value simulator instead of Monte Carlo
+- **Decision:** the day simulator credits each reviewed failing trade with E[a, r*] fails
+  prevented and E[a, r*] × L_r* penalty avoided (r* = the true reason), instead of drawing random
+  outcomes.
+- **Alternatives:** Monte Carlo draws of prevention with seeds.
+- **Reason:** expected values are deterministic (spec rule 9), have no simulation noise, and give
+  the same means as an infinite number of draws; the day bootstrap then carries the sampling
+  uncertainty of the days.
+
+### D-047 · 2026-12-18 · Stage 2 Phase 0 · Penalty rates, and the ETF and repo assumptions
+- **Decision:** the CSDR cash-penalty rates of Commission Delegated Regulation (EU) 2017/389 as
+  cited in the proposal: 1.0 bp per day for equities (assuming every equity has a liquid market),
+  0.2 bp for corporate bonds and 0.1 bp for government bonds. ETF 0.5 bp and repo 0.1 bp are
+  provisional, with the source "to confirm".
+- **Alternatives:** ESMA's November 2024 technical advice (higher, proposed rates); leaving ETF
+  and repo out of the money metrics.
+- **Reason:** 2017/389 is the rule in force as far as the spec could confirm; no amending act
+  could be confirmed when the spec was written. The student checks EUR-Lex before the final
+  write-up and updates `configs/stage2.yaml` if an amendment applies. No rate is invented: the ETF
+  and repo values are marked as assumptions to confirm.
+
+### D-048 · 2026-12-18 · Stage 2 Phase 0 · The bank bears the penalty of every fail (upper bound)
+- **Decision:** every fail costs the bank its full cash penalty (`money.bank_bears_penalty: true`),
+  and the fixed cost per fail is 0 in the mid-term (`fail_fixed_cost_eur`; 0, 100 and 250 are
+  varied in the final).
+- **Alternatives:** split the penalty between the two counterparties by fault; add an operational
+  cost per fail now.
+- **Reason:** the dataset does not say which side caused a fail, and CSDR penalties are paid by the
+  failing participant, so "always the bank" is an upper bound. Every money figure is therefore a
+  simulated upper-bound expected value, and every report says so.
+
+### D-049 · 2026-12-18 · Stage 2 Phase 0 · The extra expected-loss comparison
+- **Decision:** besides the proposal's baselines (risk-only ranking, static rules, multi-class
+  XGBoost), an expected-loss ranking is compared: trades ordered by EP = P(fail) × Σ q_r L_r, with
+  the action of the most likely reason.
+- **Alternatives:** the proposal's baselines only.
+- **Reason:** it shows what the engine adds beyond weighting risk by money (the choice of action,
+  the per-hour ranking, "No action" and escalation). It is labelled as an extra comparison.
+
+### D-050 · 2026-12-18 · Stage 2 Phase 0 · A minimum P(fail) for high-value escalation
+- **Decision:** decision rule 1 escalates a trade when its notional is at least the 99.5th
+  percentile of train notional **and** P(fail) ≥ 0.05 (`escalation.high_value_min_p_fail`).
+- **Alternatives:** the proposal's rule as worded, notional above a limit only.
+- **Reason:** without a minimum risk, large but safe trades would take tier-1 places and use up
+  the daily review capacity before any risky trade is reviewed.
+
+### D-051 · 2026-12-18 · Stage 2 Phase 0 · No gap between s2_tune and s2_holdout
+- **Decision:** `s2_tune` (trade month 19) and `s2_holdout` (trade month 20) are adjacent, with no
+  gap. Both are cut by trade month, so they share no trades; a few settlement days at the turn of
+  the month (2025-08-01 to 2025-08-04) hold trades of both periods, and each period keeps its own
+  partial days.
+- **Alternatives:** drop a few business days between them, as Stage 1 did before test.
+- **Reason:** Stage 2 fits no model on val_cal and tunes only a few thresholds, so the leakage risk
+  a gap guards against is small, and month 20 is already the shorter month (D-053).
+
+### D-052 · 2026-12-18 · Stage 2 Phase 0 · A minor limitation: Stage 1 used both val_cal months
+- **Decision:** accepted and reported as a limitation. Stage 1 cross-fitted its calibration over
+  both val_cal months (5 day-blocked folds, D-026) and chose its thresholds and routing on all of
+  val_cal (D-032), so the month-19 scores carry a little information from month-20 labels.
+- **Alternatives:** recalibrate Stage 1 on month 19 only (breaks the frozen Stage 1, rule 1).
+- **Reason:** Stage 1 is frozen. The effect should be small: the calibration maps are monotone
+  fits (Platt for XGBoost, isotonic for TabPFN) over about 230,000 trades, the thresholds are not
+  engine inputs, and the routing rule changes which model scores a segment, not the model itself.
+
+### D-053 · 2026-12-18 · Stage 2 Phase 0 · Month 20 is shorter than month 19
+- **Decision:** recorded as a property of the data, not changed. `s2_tune` has 134,979 trades
+  over 22 trade dates (24 settlement days, 2025-07-01 to 2025-08-04); `s2_holdout` has 96,169
+  trades over 16 trade dates (18 settlement days), because Stage 1 dropped the last 5 business
+  days of month 20 before the test boundary (D-010). (Counts from the raw features, no labels.)
+- **Alternatives:** none (the gap belongs to the frozen Stage 1 split).
+- **Reason:** the holdout validation in the final has fewer days and therefore wider CIs; the
+  report says so.
+
+### D-054 · 2026-12-18 · Stage 2 Phase 0 · Stage 2 configuration and its additions
+- **Decision:**
+  - `configs/stage2.yaml` holds the spec's starting values unchanged. The Stage 2 loader
+    (`settlefail.stage2.config.load_stage2_config`) merges it *under* `configs/dev.yaml` or
+    `configs/full.yaml`, whose `stage2:` block holds the dev overrides (5 Optuna trials, B = 200).
+    Stage 1 commands still use `settlefail.config.load_config`, so their code paths are unchanged;
+    the Stage 1 dev config now carries the small `stage2:` override block, which no Stage 1 code
+    reads.
+  - Additions, marked in the file: `rules_file` (the pre-registered rules), `sources` (a source
+    for the groups whose values carry none in the spec's block: effectiveness, capacity,
+    escalation and confidence; rule 7) and `pinned_runs.require_clean_code`.
+  - The multi-class XGBoost baseline reuses Stage 1's reason-model settings for the boosting
+    rounds and early stopping (`reason.max_estimators` 2,000, `reason.early_stopping_rounds` 50).
+- **Alternatives:** merge `stage2.yaml` inside the Stage 1 loader (changes every Stage 1 config);
+  a `source` key inside every effectiveness row (changes the spec's block).
+- **Reason:** rule 1 (Stage 1 code paths unchanged), rule 7 (a source for every assumption) and
+  rule 8 (config-driven).
+
+### D-055 · 2026-12-18 · Stage 2 Phase 0 · Phase 0 check details
+- **Decision:**
+  - **Structural label check** (`io.check_label_files`): for val_cal and test, counts only (rows,
+    fails, overall fail rate, one-to-one join, rows where `fail_reason` is set but `failed` = 0 or
+    the reverse). Stage 1's `validate_contract` is also run on the full contract. No other test
+    label is read, and no Stage 2 choice is made from these counts.
+  - **`s2_tune` fail rate and reason mix** are computed in Phase 0, as the spec asks, and shown
+    next to every later result (the money totals scale with them). They are descriptive: nothing
+    is selected from them before the pre-registration.
+  - **"No file in `outputs/stage1/` changed"** since `stage1-v1.0`: `outputs/` is git-ignored, so
+    the check compares the newest contract file time (2026-12-17 10:26 UTC, the last
+    `export-stage2` run) with the `stage1-v1.0` commit time (2026-12-17 15:26 UTC). The parquet
+    metadata names the freeze commit `07b1aa4`. From now on the SHA-256 checksums in
+    `outputs/stage2/stage1_inputs.json` are the reference, and every Stage 2 run stops if a file
+    differs.
+  - **Flagged threshold:** Stage 1 saved an F1-max threshold for the routed score, which is
+    `p_fail_final`: 0.153564 in `outputs/models/routing.json` (Phase 8, out-of-fold calibrated
+    val_cal scores). It is used as saved; nothing is recomputed.
+  - **The shift of D-039**, re-read from the Stage 1 tables: val_cal fail rate 2.31% and routed
+    ROC-AUC 0.8515; test 4.47% and 0.8630; test months 22–23 together 5.64% (16,242 of 287,805
+    trades, `final_test_by_month.csv`), against "about 5.7%" in the spec.
+- **Alternatives:** compute the test fail rate per month from the labels (more test-label reads
+  than the spec allows); recompute the threshold on val_cal.
+- **Reason:** spec Phase 0 and rule 4.
+
+### D-056 · 2026-12-18 · Stage 2 Phase 0 · Pinned runs
+- **Decision:** every Stage 2 command runs in a Stage 1 run folder (`RunContext`: config copy,
+  log, manifest with the git state at the start, packages and input checksums). In full mode, a
+  Stage 2 command refuses to start when `src/`, `configs/`, `tests/` or `pyproject.toml` hold
+  uncommitted changes; generated reports and docs may be dirty, because runs rewrite them. Each
+  manifest records `code_clean` and the checksums of the Stage 1 contract files.
+- **Alternatives:** warn only; require a fully clean tree (every run that writes a tracked report
+  would block the next one).
+- **Reason:** spec rule 11: in Stage 1 most manifests could not pin the code (VERIFICATION.md,
+  deviation 13).

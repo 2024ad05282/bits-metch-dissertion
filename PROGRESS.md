@@ -169,3 +169,19 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   each run, with a hash of uncommitted code. `report` writes a manifest, and the experiment and
   export-stage2 manifests list their input files (D-040). 141 tests passing.
   Tagged `stage1-v1.1`.
+
+# Stage 2 (mid-term scope, `docs/STAGE2_MIDTERM_SPEC.md`)
+
+Every Stage 2 result in this scope is on `s2_tune` (val_cal trade month 19), labelled
+PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
+
+| Phase | Topic | Dev mode | Full mode | Committed |
+|---|---|---|---|---|
+| 0 | Stage 2 bootstrap and Stage 1 check | [ ] | [ ] | [ ] |
+| 1 | Inputs, cost calculator, assumptions doc | [ ] | [ ] | [ ] |
+| 2 | Pre-registration and evidence rules (07) | [ ] | [ ] | [ ] |
+| 3 | Confidence, decision table, capacity, break-even: the engine | [ ] | [ ] | [ ] |
+| 4 | Baselines, day simulator, metrics | [ ] | [ ] | [ ] |
+| M5 | Preliminary results and the mid-term report | [ ] | [ ] | [ ] |
+
+## Stage 2 log

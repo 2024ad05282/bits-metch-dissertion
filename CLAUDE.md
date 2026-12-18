@@ -37,3 +37,36 @@ any deviation from the spec · a TabPFN job above half of the remaining quota.
 ```
 After each phase: run pytest, update `PROGRESS.md`, commit `phase N: <summary>`, and give the
 student a short plain-language summary.
+
+## Stage 2 (mid-term): the action engine
+Spec: `docs/STAGE2_MIDTERM_SPEC.md` (read it first; Stage 1's rules still apply). Code in
+`src/settlefail/stage2/`, config in `configs/stage2.yaml` (+ `configs/stage2_rules.yaml`),
+loaded with `settlefail.stage2.config.load_stage2_config()`.
+1. Stage 1 is frozen: never retrain, rescore or edit `outputs/stage1/`; no TabPFN or other paid
+   API calls. Every run checks the contract checksums in `outputs/stage2/stage1_inputs.json`.
+2. Label firewall: `rules, confidence, cost, decision, explain, capacity, engine, baselines`
+   never read `failed`, `fail_reason` or `scenario_mask` (a test scans them); label code lives in
+   `rule_validation, multiclass_xgb, oracle, simulate, metrics, experiments`.
+3. Scope `midterm`: `s2_tune` (val_cal month 19) only. `s2_holdout` (month 20) and test are
+   refused by `load_period`, `load_labels` and every `--period`; never work around the guard.
+4. No label-based Stage 2 run before the `stage2-prereg` tag; a later change to the
+   pre-registered files is a deviation (log it, keep the pre-registered results too). Test
+   families never change after a result is seen.
+5. Every assumption lives in `configs/stage2.yaml` with a source; `docs/stage2_assumptions.md`
+   is generated. Money figures are simulated expected values: every report says so, and every
+   Stage 2 result is labelled "PRELIMINARY (s2_tune, default parameters)".
+6. Pinned runs: commit code before any full-mode run whose results go into a report (full mode
+   refuses uncommitted `src/`, `configs/`, `tests/`).
+
+Stop at: checkpoint 1 (Stage 1 not frozen, contract invalid, uncommitted files) · checkpoint 2
+(pre-registration review, wait for an explicit OK, then tag `stage2-prereg`) · any spec
+deviation · checkpoint 4 (mid-term report draft, then tag `stage2-midterm`).
+
+```
+.venv\Scripts\python -m settlefail.cli stage2-check --config configs/full.yaml
+.venv\Scripts\python -m settlefail.cli stage2-engine --period s2_tune --config configs/full.yaml
+.venv\Scripts\python -m settlefail.cli stage2-midterm --dev       # Phases 1-4 and M5 in dev mode
+```
+Other commands: `stage2-docs`, `stage2-prereg`, `stage2-rules`, `stage2-baselines`,
+`stage2-simulate`, `stage2-preliminary`, `midterm-report`. After each Stage 2 phase: pytest,
+ruff, update `PROGRESS.md` (Stage 2 section), commit `stage2 phase N: <summary>`.

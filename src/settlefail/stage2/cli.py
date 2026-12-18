@@ -1,0 +1,181 @@
+"""Stage 2 commands, registered on the main CLI (``python -m settlefail.cli <command>``).
+
+Commands (spec section 6): ``stage2-check``, ``stage2-docs``, ``stage2-prereg``,
+``stage2-rules``, ``stage2-engine``, ``stage2-baselines``, ``stage2-simulate``,
+``stage2-preliminary``, ``midterm-report`` and ``stage2-midterm``. While ``stage2.scope`` is
+``midterm``, every ``--period`` option accepts ``s2_tune`` only.
+
+Exit codes: 1 a check failed (checkpoint 1), 2 missing inputs, 3 scope or pre-registration
+refusal, 4 unpinned full-mode run.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Annotated
+
+import typer
+
+from settlefail.config import DEFAULT_CONFIG, Config
+
+log = logging.getLogger("settlefail.stage2")
+
+ConfigOpt = Annotated[
+    str, typer.Option("--config", "-c", help="YAML config: configs/dev.yaml or configs/full.yaml.")
+]
+PeriodOpt = Annotated[
+    str, typer.Option("--period", help="Stage 2 period; s2_tune only while scope is midterm.")
+]
+
+
+def _init(config: str) -> Config:
+    from settlefail.stage2.config import load_stage2_config
+    from settlefail.utils.logging import setup_logging
+
+    setup_logging()
+    cfg = load_stage2_config(config)
+    log.info(
+        "Stage 2 config %s (mode=%s, scope=%s, hash=%s)",
+        cfg.source.name if cfg.source else "?",
+        cfg.mode,
+        cfg["stage2"]["scope"],
+        cfg.hash(),
+    )
+    return cfg
+
+
+def _not_ready(phase: str) -> None:
+    log.error("This command belongs to Stage 2 %s and is not implemented yet.", phase)
+    raise typer.Exit(code=2)
+
+
+def _guard_period(cfg: Config, period: str) -> None:
+    from settlefail.stage2 import io
+
+    try:
+        io.check_cli_period(cfg, period)
+    except io.ScopeError as exc:
+        log.error("%s", exc)
+        raise typer.Exit(code=3) from exc
+
+
+def stage2_check(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 0: Stage 1 state, contract validation for Stage 2, stage1_inputs.json."""
+    cfg = _init(config)
+    from settlefail.stage2 import io
+    from settlefail.stage2.runs import stage2_run
+    from settlefail.utils.io import save_table, write_json
+
+    table, extra = io.input_check(cfg)
+    failed = table[table["status"] == "FAIL"]
+    for r in table.itertuples(index=False):
+        log.info("%-5s %-50s %-8s %s", r.status, r.check, r.split, r.value)
+    if not failed.empty:
+        save_table(table, "stage2_input_check", cfg.tables_dir)
+        log.error(
+            "Checkpoint 1: %d check(s) failed: %s. Stop and ask the student.",
+            len(failed),
+            "; ".join(f"{r.check} ({r.split}): {r.detail}" for r in failed.itertuples()),
+        )
+        raise typer.Exit(code=1)
+    if not io.stage1_inputs_path(cfg).exists():
+        io.write_stage1_inputs(cfg)
+        log.info("Wrote %s", io.stage1_inputs_path(cfg))
+    with stage2_run(cfg, "stage2-check") as run:
+        rec = io.verify_stage1_inputs(cfg)
+        csv, md = save_table(table, "stage2_input_check", cfg.tables_dir)
+        summary = write_json(
+            {**extra, "stage1_inputs": rec["files"], "checks": len(table)},
+            io.out_dir(cfg) / "stage2_check.json",
+        )
+        run.add_inputs(cfg.root / "reports" / "tables" / "split_summary.csv")
+        run.add_outputs(csv, md, summary, io.stage1_inputs_path(cfg))
+        run.log_metrics(
+            checks=len(table),
+            failed=0,
+            s2_tune_rows=extra["s2_tune"]["rows"],
+            s2_tune_fail_rate=extra["s2_tune"]["fail_rate"],
+            flagged_threshold=extra["flagged_threshold"]["threshold"],
+        )
+    log.info(
+        "stage2-check passed: %d checks, Stage 1 is frozen and the contract is valid.", len(table)
+    )
+
+
+def stage2_docs(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Generate docs/stage2_assumptions.md (and, from Phase 3, docs/stage2_decision_table.md)."""
+    _init(config)
+    _not_ready("Phase 1")
+
+
+def stage2_prereg(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 2: write docs/stage2_preregistration.md (after the student's OK at checkpoint 2)."""
+    _init(config)
+    _not_ready("Phase 2")
+
+
+def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 2: validate the evidence rules on train (after stage2-prereg) -> 07 report."""
+    _init(config)
+    _not_ready("Phase 2")
+
+
+def stage2_engine(config: ConfigOpt = DEFAULT_CONFIG, period: PeriodOpt = "s2_tune") -> None:
+    """Phase 3: run components 1-5 on a period and write the decisions."""
+    cfg = _init(config)
+    _guard_period(cfg, period)
+    _not_ready("Phase 3")
+
+
+def stage2_baselines(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase 4: train the multi-class XGBoost and build every baseline's decisions (s2_tune)."""
+    _init(config)
+    _not_ready("Phase 4")
+
+
+def stage2_simulate(config: ConfigOpt = DEFAULT_CONFIG, period: PeriodOpt = "s2_tune") -> None:
+    """Phase 4: the day simulator for every method and budget."""
+    cfg = _init(config)
+    _guard_period(cfg, period)
+    _not_ready("Phase 4")
+
+
+def stage2_preliminary(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase M5: preliminary analyses -> reports/stage2_preliminary.md."""
+    _init(config)
+    _not_ready("Phase M5")
+
+
+def midterm_report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
+    """Phase M5: reports/midterm_report.md from artifacts (and .docx if pandoc is installed)."""
+    _init(config)
+    _not_ready("Phase M5")
+
+
+def stage2_midterm(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    dev: Annotated[bool, typer.Option("--dev", help="Use configs/dev.yaml.")] = False,
+) -> None:
+    """Phases 1-4 and M5 in order."""
+    _init("configs/dev.yaml" if dev else config)
+    _not_ready("Phase M5")
+
+
+COMMANDS = {
+    "stage2-check": stage2_check,
+    "stage2-docs": stage2_docs,
+    "stage2-prereg": stage2_prereg,
+    "stage2-rules": stage2_rules,
+    "stage2-engine": stage2_engine,
+    "stage2-baselines": stage2_baselines,
+    "stage2-simulate": stage2_simulate,
+    "stage2-preliminary": stage2_preliminary,
+    "midterm-report": midterm_report,
+    "stage2-midterm": stage2_midterm,
+}
+
+
+def register(app: typer.Typer) -> None:
+    """Add the Stage 2 commands to the main CLI."""
+    for name, fn in COMMANDS.items():
+        app.command(name)(fn)
