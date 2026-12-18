@@ -170,3 +170,223 @@ def render_assumptions(cfg: Config) -> str:
 
 def write_assumptions(cfg: Config) -> Path:
     return write_text(assumptions_path(cfg), render_assumptions(cfg))
+
+
+# --------------------------------------------------------------------------------------
+# pre-registration (spec rule 5, checkpoint 2)
+# --------------------------------------------------------------------------------------
+HYPOTHESES = [
+    ("RH1 (primary)", "At the 2% budget, the engine's daily penalty avoided is higher than "
+     "risk-only ranking's."),
+    ("RH2", "Choosing the action by expected value gives a higher daily net saving than choosing "
+     "the action of the most likely reason (full engine vs ablation A4, 2% budget)."),
+    ("RH3", "Within the same hours, ranking by net benefit per hour gives a higher daily net "
+     "saving than ranking by net benefit (full engine vs ablation A5, 2% budget)."),
+    ("RH4 (reject option)", "Among failed trades, the model's most likely reason is right less "
+     "often on trades escalated by decision rules 3–4 than on trades decided by rule 6."),
+    ("RH5", "Among failed trades, reason accuracy rises from low to medium to high confidence. It "
+     "is also higher when the kept rules agree with the model than when they conflict."),
+    ("RH6 (robustness)", "In misspecified mode (the engine keeps the frozen assumptions, and only "
+     "the simulator changes them), the engine's daily penalty avoided at 2% stays above "
+     "risk-only's in each of the eight ±50% scenarios."),
+]  # fmt: skip
+
+FAMILIES = [
+    ("RH1 (single test, no correction)", "RH1",
+     "Engine − risk-only, daily penalty avoided at the 2% budget; Wilcoxon signed-rank test "
+     "across test settlement days (two-sided, zero differences dropped)."),
+    ("Ablation family (Holm over 6)", "RH2 = A4 row, RH3 = A5 row",
+     "Full engine − ablation A1 … A6, daily net saving at the 2% budget; one Wilcoxon "
+     "signed-rank test across test days per ablation (two-sided)."),
+    ("Family D (Holm over 3)", "RH4, RH5",
+     "(1) RH4: reason accuracy (top reason = true reason) of failed trades escalated by rules 3–4 "
+     "vs decided by rule 6, chi-square test on the 2×2 table (Fisher's exact test when an "
+     "expected count is below 5); (2) RH5 trend: Cochran–Armitage trend test of reason accuracy "
+     "over low < medium < high confidence; (3) RH5 agree vs conflict: chi-square test on the 2×2 "
+     "table (Fisher's exact test when an expected count is below 5)."),
+    ("Family E (Holm over 8)", "RH6",
+     "Engine − risk-only, daily penalty avoided at 2% in misspecified mode, for each of the eight "
+     "scenarios (penalty rate, days late, action cost, effectiveness, each × 0.5 and × 1.5); one "
+     "Wilcoxon signed-rank test across test days per scenario (two-sided)."),
+]  # fmt: skip
+
+ABLATIONS = [
+    ("A1", "no evidence rules", "rule support is always none; decision rule 4 off"),
+    ("A2", "no confidence scorer", "every trade is medium; decision rule 3 off"),
+    ("A3", "no cost calculator", "every loss set to 1 and every action cost to 0, so values and "
+     "ranking ignore money (the simulator still counts real money)"),
+    ("A4", "the action of the most likely reason", "rules 2 and 6 use the action mapped from the "
+     "most likely reason (its NB for the 'not worth it' check, its V for the ranking) instead of "
+     "the highest NB over the four actions"),
+    ("A5", "rank by NB", "within the hours budget, rank by NB instead of NB per hour (tiers kept)"),
+    ("A6", "no escalation rules", "decision rules 1, 3, 4 and 5 off (rule 6 may still choose "
+     "escalate by value)"),
+]  # fmt: skip
+
+
+def prereg_path(cfg: Config, draft: bool) -> Path:
+    if draft or cfg.mode != "full":
+        return cfg.outputs_dir / "stage2" / "stage2_preregistration_draft.md"
+    return cfg.root / "docs" / "stage2_preregistration.md"
+
+
+def render_preregistration(cfg: Config, check: pd.DataFrame, extra: dict, status: str) -> str:
+    """Everything that is pre-registered (spec rule 5), with the config hash."""
+    from settlefail.stage2 import rules as R
+    from settlefail.stage2.config import prereg_files
+
+    s = s2(cfg)
+    raw = R.load_rules_file(cfg)
+    ev = R.evidence_rules(cfg, raw)
+    keep = R.keep_criteria(cfg, raw)
+    files = prereg_files(cfg)
+    rule_tab = R.rules_table(ev)
+    chk = check[["id", "values_missing_in_train", "train_trades_fired", "train_share_fired"]]
+    static = pd.DataFrame(
+        [{"priority": r.priority, "action": r.action, "condition": r.text()}
+         for r in R.static_rules(cfg)]
+    )  # fmt: skip
+    esc, conf, tun = s["escalation"], s["confidence"], s["tuning"]
+    hyp = pd.DataFrame(HYPOTHESES, columns=["hypothesis", "statement"])
+    fam = pd.DataFrame(FAMILIES, columns=["family", "hypotheses", "test"])
+    abl = pd.DataFrame(ABLATIONS, columns=["ablation", "name", "definition"])
+    thr = check.attrs.get("thresholds", {})
+    lines = [
+        "# Stage 2 pre-registration",
+        "",
+        f"**Status:** {status}",
+        "",
+        f"*Generated by `python -m settlefail.cli stage2-prereg` from {', '.join(f'`{f}`' for f in files)} "
+        f"and the train features only (no label was read). Pre-registration hash (SHA-256 of "
+        f"those files, LF line endings): `{file_hash(cfg, *files)}`.*",
+        "",
+        "Spec rule 5: these items are fixed before any label-based Stage 2 run. Any later change "
+        "is a deviation, logged in `docs/decisions.md` with its reason, and the results of this "
+        "pre-registered version stay in the reports. The test families never change after any "
+        "test result has been seen. In the mid-term scope the hypotheses get previews on "
+        "`s2_tune` only, never verdicts; they are tested once on test in the final.",
+        "",
+        "## 1. Evidence rules (component 1)",
+        "",
+        "Written from general settlement-operations practice (never from the generator or the "
+        "`truth/` folder). A comparison with a null value is false; `isnull` tests nulls "
+        "explicitly. `{quantile: q}` values are resolved on the train feature distribution "
+        "(train rows, nulls ignored).",
+        "",
+        df_to_markdown(rule_tab),
+        "**Keep criteria** (applied on train, months 1–16; all three must hold; val_tune only "
+        "reports stability and never re-selects rules):",
+        "",
+        f"- fired fails ≥ {keep['min_fired_fails']};",
+        f"- Wilson 95% lower bound of cause precision ≥ {keep['min_precision_lower']:g};",
+        f"- that lower bound ÷ the cause's base share among train fails ≥ "
+        f"{keep['min_lift_lower']:g}.",
+        "",
+        "Validation also reports support, fail rate when the rule fires vs not and its lift, cause "
+        "coverage, and a chi-square test of rule firing × fail reason among failed train trades "
+        "with Cramér's V and Holm correction across the rules.",
+        "",
+        "### Label-free data check (train features only)",
+        "",
+        "Every category value used by a rule exists in the train data (an empty "
+        "`values_missing_in_train` cell). Resolved thresholds: "
+        + (", ".join(f"`{k}` = {v:.4f}" for k, v in thr.items()) or "none")
+        + f". High-value limit (decision rule 1): the {esc['high_value_notional_quantile']:g} "
+        f"quantile of train notional = EUR {extra['high_value_limit']:,.0f}.",
+        "",
+        df_to_markdown(chk),
+        "## 2. Cost model and assumptions (component 3)",
+        "",
+        "Every value, unit, source and sensitivity range is in `docs/stage2_assumptions.md` "
+        "(generated from `configs/stage2.yaml`). Money figures are simulated expected values "
+        "under these assumptions; on synthetic data they are upper bounds.",
+        "",
+        "## 3. Confidence and escalation settings (components 2 and 4)",
+        "",
+        f"- Points: rule agree {conf['points']['rule_agree']:+d}, rule conflict "
+        f"{conf['points']['rule_conflict']:+d}, SHAP agree {conf['points']['shap_agree']:+d}, "
+        f"SHAP conflict {conf['points']['shap_conflict']:+d}; +1 if the top-two reason margin "
+        f"≥ {conf['margin_high']:g}, −1 if it is < {conf['margin_low']:g}.",
+        f"- Levels: high if score ≥ {conf['high_min_score']}, medium if ≥ "
+        f"{conf['medium_min_score']}, otherwise low.",
+        f"- Escalation: high value = notional ≥ the {esc['high_value_notional_quantile']:g} "
+        f"quantile of train notional **and** P(fail) ≥ {esc['high_value_min_p_fail']:g}; "
+        f"unexplained risk = P(fail) ≥ {esc['unexplained_min_p_fail']:g} with no kept rule "
+        f"firing; cold-start escalation {'on' if esc['cold_start_enabled'] else 'off'}.",
+        "- Decision table (first match wins): 1 `ESC_HIGH_VALUE` (tier 1); 2 `NA_NOT_WORTH` "
+        "(highest NB ≤ 0); 3 `ESC_LOW_CONFIDENCE` (low confidence, NB_escalate > 0); 4 "
+        "`ESC_UNEXPLAINED_RISK`; 5 `ESC_COLD_START`; 6 `ACT_BEST_VALUE` (highest NB).",
+        f"- Capacity: H_day = budget × n_day × {s['capacity']['reference_hours_per_review']:g} "
+        f"h for budgets {', '.join(f'{100 * b:g}%' for b in s['capacity']['budgets'])} "
+        f"(primary {100 * s['capacity']['primary_budget']:g}%); tier 1 first by EP, then V = "
+        "NB / hours; greedy fill; count-budget check k = ⌈b × n_day⌉.",
+        f"- Engine input: `{s['inputs']['p_fail_column']}`; the flagged population F of the "
+        f"classification view uses Stage 1's F1-max threshold for it "
+        f"({extra['flagged_threshold']:.6f}).",
+        "",
+        "## 4. Tuning grid (used in the final, on `s2_tune` only)",
+        "",
+        f"- Objective: `{tun['objective']}`, with at most "
+        f"{100 * float(tun['max_escalation_share']):g}% of reviewed trades escalated.",
+        f"- `high_value_notional_quantile` ∈ {tun['grid']['high_value_notional_quantile']}; "
+        f"`unexplained_min_p_fail` ∈ {tun['grid']['unexplained_min_p_fail']}; "
+        f"(`margin_high`, `margin_low`) ∈ {tun['grid']['margin_high_low']}.",
+        "- The mid-term uses the default values above; nothing is tuned in this scope.",
+        "",
+        "## 5. Baselines",
+        "",
+        "Same days, same hour budgets, same Stage 1 outputs. Risk-only: P(fail) order, action of "
+        "the most likely reason. Static rules (below): rule priority, then a seeded random order "
+        f"(seeds {s['static_rules']['tie_break_seeds']}, averaged), no P(fail) and no notional; "
+        "trades where no rule fires are not queued. Multi-class XGBoost: 1 − P(no_action) order, "
+        "the most likely of the four acting classes (trained on train with balanced weights, "
+        f"{s['multiclass_xgb']['optuna_trials']} Optuna trials on val_tune log loss, 20 features "
+        "only). Expected-loss (extra): EP order, action of the most likely reason. Random (floor): "
+        "seeded random order (same seeds, averaged). Oracle (ceiling, uses labels): failing "
+        "trades with a positive (E × L − K), ordered by (E × L − K) / hours, correct action.",
+        "",
+        df_to_markdown(static),
+        "## 6. Research hypotheses (section 0.1 of the spec)",
+        "",
+        df_to_markdown(hyp),
+        "A hypothesis is **supported** if its Holm-adjusted p < 0.05 (RH1: its own p) and the "
+        "effect goes in the predicted direction (for the day-level tests, the mean daily "
+        "difference has the predicted sign; for RH6, in all eight scenarios). Otherwise it is "
+        "**not supported**, and the report says whether the effect went the other way.",
+        "",
+        "## 7. Test families (final; α = 0.05, Holm within each family)",
+        "",
+        df_to_markdown(fam),
+        "Ablations (each differs from the full engine in one component):",
+        "",
+        df_to_markdown(abl),
+        "Trade-level tests (family D) treat failed trades as independent; the report says so. "
+        "Day-level effects also get day-bootstrap 95% CIs (settlement days resampled within "
+        "calendar months, as in Stage 1).",
+        "",
+        "## 8. Propositions and their checks",
+        "",
+        "- Proposition 2 (the naive rule is a special case): two toy unit tests (agree; disagree "
+        "with an uncertain cause, where escalation wins).",
+        "- Proposition 3 (greedy bound): on every `s2_tune` day and budget, greedy ≥ exact optimum "
+        "− the largest NB among the non-tier-1 candidates (exact = `scipy.optimize.milp`); a "
+        "failure means a bug.",
+        "",
+        "## 9. Mid-term analysis plan (`s2_tune`, preliminary)",
+        "",
+        f"Default parameters only; every result labelled PRELIMINARY; effect sizes with "
+        f"day-bootstrap 95% CIs (B = {s['stats']['bootstrap_B']} in full mode); every p-value "
+        "indicative; no hypothesis gets a verdict.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def write_preregistration(cfg: Config, check, extra: dict, draft: bool) -> Path:
+    status = (
+        "DRAFT for the student's review at checkpoint 2: nothing is pre-registered yet."
+        if draft
+        else "pre-registered: the student approved this version at checkpoint 2; committed and "
+        "tagged `stage2-prereg` before any label-based Stage 2 run."
+    )
+    return write_text(prereg_path(cfg, draft), render_preregistration(cfg, check, extra, status))

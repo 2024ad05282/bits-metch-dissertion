@@ -220,6 +220,15 @@ def load_labels(cfg: Config, period: str, trade_ids: np.ndarray | None = None) -
     return out
 
 
+def high_value_limit(cfg: Config, q: float | None = None) -> float:
+    """Decision rule 1's limit: the q-quantile of train notional (train rows only; dev mode: the
+    dev train days)."""
+    q = float(s2(cfg)["escalation"]["high_value_notional_quantile"]) if q is None else float(q)
+    split, months = period_split(cfg, "train")
+    notional = _feature_frame(cfg, split, months)["notional"].to_numpy(dtype=np.float64)
+    return float(np.quantile(notional, q))
+
+
 def day_index(df: pd.DataFrame, col: str = "settle_date") -> tuple[np.ndarray, np.ndarray]:
     """Dense day code per row and the sorted unique days (datetime64[D])."""
     days = df[col].to_numpy().astype("datetime64[D]")

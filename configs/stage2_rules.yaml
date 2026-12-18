@@ -1,0 +1,61 @@
+# Stage 2 evidence rules and keep criteria: the spec's draft for pre-registration
+# (docs/STAGE2_MIDTERM_SPEC.md, section 4). The thresholds come from general settlement-operations
+# practice, not from the data or the generator. The student confirms or edits them at checkpoint 2,
+# before any validation run; after the stage2-prereg tag, any change is a deviation (spec rule 5).
+keep_criteria:                    # pre-registered; applied on train
+  min_fired_fails: 300
+  min_precision_lower: 0.50       # Wilson 95% lower bound of cause precision
+  min_lift_lower: 1.5             # that lower bound ÷ the cause's base share among fails
+rules:
+  - id: SSI_STATUS
+    cause: ssi_problem
+    all: [{col: ssi_match_status, op: in, value: [mismatch, missing]}]
+    rationale: "Instructions that are missing or do not match cannot settle as instructed."
+  - id: SSI_STALE
+    cause: ssi_problem
+    all: [{col: ssi_age_days, op: ">", value: 365}]
+    rationale: "SSIs not re-verified for over a year are more likely to be out of date."
+  - id: SHORT_COVERAGE
+    cause: shortfall
+    all: [{col: obligation_coverage_ratio, op: "<", value: 1.0}]
+    rationale: "Less than the full amount owed is available or confirmed incoming."
+  - id: SHORT_CHAIN
+    cause: shortfall
+    all: [{col: chain_depth, op: ">=", value: 2}]
+    rationale: "Delivery depends on two or more upstream trades settling first."
+  - id: UNM_LATE_CONFIRM
+    cause: unmatched
+    all: [{col: hours_to_confirmation, op: ">", value: 24}]
+    rationale: "No counterparty confirmation within a day of execution."
+  - id: UNM_NO_CONFIRM
+    cause: unmatched
+    all: [{col: hours_to_confirmation, op: isnull}]
+    rationale: "No confirmation by the cut-off. Keep only if the Stage 1 audit shows that a null means this."
+  - id: UNM_AMENDMENTS
+    cause: unmatched
+    all: [{col: amendment_count, op: ">=", value: 2}]
+    rationale: "Repeated amendments leave the two sides with different versions of the instruction."
+  - id: UNM_LATE_ALLOCATION
+    cause: unmatched
+    all: [{col: allocation_delay_hrs, op: ">", value: 8}]
+    rationale: "Block allocation not completed within the trading day."
+  - id: UNM_LATE_INSTRUCTION
+    cause: unmatched
+    all: [{col: instruction_hour_bucket, op: in, value: [late, overnight]}]
+    rationale: "Instructions sent after market cut-offs miss the matching window."
+  - id: UNM_PRICE_GAP
+    cause: unmatched
+    all: [{col: abs_price_deviation_bps, op: ">", value: 50}]
+    rationale: "Large price differences break matching tolerances."
+  - id: OTH_HOLIDAY_XBORDER
+    cause: other
+    all: [{col: holiday_in_settlement_window, op: "==", value: 1}, {col: is_cross_border, op: "==", value: 1}]
+    rationale: "Cross-border settlement across a market holiday."
+  - id: OTH_CORP_ACTION
+    cause: other
+    all: [{col: corporate_action_in_window, op: "==", value: 1}]
+    rationale: "A corporate-action date falls inside the settlement window."
+  - id: OTH_PERIOD_END_STRESS
+    cause: other
+    all: [{col: is_period_end, op: "==", value: 1}, {col: market_volatility_level, op: ">", value: {quantile: 0.90}}]
+    rationale: "A period-end with high market volatility strains settlement capacity."

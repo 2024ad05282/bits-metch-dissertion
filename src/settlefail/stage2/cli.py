@@ -139,10 +139,43 @@ def stage2_docs(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         _docs(cfg, run)
 
 
-def stage2_prereg(config: ConfigOpt = DEFAULT_CONFIG) -> None:
-    """Phase 2: write docs/stage2_preregistration.md (after the student's OK at checkpoint 2)."""
-    _init(config)
-    _not_ready("Phase 2")
+def stage2_prereg(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    draft: Annotated[
+        bool,
+        typer.Option(
+            "--draft",
+            help="Write the checkpoint-2 draft to outputs/stage2/ (nothing is pre-registered).",
+        ),
+    ] = False,
+) -> None:
+    """Phase 2: the pre-registration document (label-free). With --draft: the version shown to
+    the student at checkpoint 2; without: docs/stage2_preregistration.md, written only after the
+    student's explicit OK, then committed and tagged stage2-prereg."""
+    cfg = _init(config)
+    from settlefail.stage2 import docs, io
+    from settlefail.stage2 import rules as R
+    from settlefail.stage2.runs import prereg_status, stage2_run
+    from settlefail.utils.io import save_table
+
+    if not draft and cfg.mode == "full" and prereg_status(cfg)["tag"] is not None:
+        log.error("The stage2-prereg tag exists: the pre-registration is fixed (spec rule 5).")
+        raise typer.Exit(code=3)
+    _preflight(cfg, verify_contract=False)
+    with stage2_run(cfg, "stage2-prereg-draft" if draft else "stage2-prereg") as run:
+        train = io.load_period(cfg, "train")  # features only: no label is read
+        check = R.data_check(R.evidence_rules(cfg), train, cfg)
+        extra = {
+            "high_value_limit": io.high_value_limit(cfg),
+            "flagged_threshold": io.flagged_threshold(cfg)["threshold"],
+        }
+        tables = save_table(check, "stage2_rules_data_check", cfg.tables_dir)
+        path = docs.write_preregistration(cfg, check, extra, draft=draft)
+        run.add_inputs(io.features_file(cfg, "train"), cfg.root / cfg["stage2"]["rules_file"])
+        run.add_outputs(path, *tables)
+        run.log_metrics(draft=draft, high_value_limit=extra["high_value_limit"],
+                        thresholds=check.attrs.get("thresholds", {}))  # fmt: skip
+    log.info("Wrote %s", path)
 
 
 def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG) -> None:
