@@ -154,3 +154,18 @@ definition of done (DoD) is met. Mid-semester review: **18 December 2026** (Phas
   `stage1-v1.0`. Open items for the student: the EDA realism template, the [STUDENT] rows of
   the draft guideline (latency, licence), the external-statistics placeholders, and rewriting
   the draft text in their own words.
+- 2026-12-18 · stage1-v1.1, after the read-only check in `reports/VERIFICATION.md` (its items
+  on Holm families and run manifests; the student chose these two). Primary result: the planned
+  Holm family again (the whole table, D-036), with B = 10,000 for the learning curve and drift.
+  The stage1-v1.0 grouping (D-038) is shown beside it (D-039). Reran with
+  `experiment <name> --analysis-only` from the saved scores: no fits and no API calls (usage log
+  unchanged), and `outputs/stage1/` is byte-identical. Learning curve, PR-AUC TabPFN - XGBoost:
+  significant at 1k, 10k, 100k, 500k and full train (Holm p 0.0054 to 0.030), not at 1M
+  (+0.0032 [+0.0007, +0.0056], Holm p 0.099; 0.062 under D-038). Two verdicts changed in each
+  experiment: in the learning curve, TabPFN - XGBoost PR-AUC at 1M and XGBoost - LR PR-AUC at
+  1k; in drift, XGBoost monthly refit vs full train in month 21 (PR-AUC, Brier). All of these
+  are now "no significant difference". Learning-curve CIs moved by at most 0.0007. The Phase 9
+  test comparison (B = 1000) is unchanged. Manifests now record the git state at the start of
+  each run, with a hash of uncommitted code. `report` writes a manifest, and the experiment and
+  export-stage2 manifests list their input files (D-040). 141 tests passing.
+  Tagged `stage1-v1.1`.

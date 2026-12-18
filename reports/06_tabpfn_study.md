@@ -8,8 +8,8 @@ Supporting study for objective O2 (deliverable D4): when is the pretrained TabPF
 
 - **Evaluation set.** Every experiment scores the Phase 9 comparison sample of test: 100,000 trades (4,567 fails, 4.57%), the same fraction from each of the 88 settlement days. These are the rows of the Phase 9 head-to-head comparisons. Cold start and drift score the sample's rows of one asset class or one month.
 - **Nothing is tuned or selected on test.** LR's C and XGBoost's settings come from val_tune (a light TPE search of 10 trials, the spec's search space, early stopping on val_tune); thresholds come from a uniform 30,000-trade subsample of val_cal (raw scores; F1-max, Youden's J and precision >= 0.5 rules) and are applied unchanged to test.
-- **Seeds** [0, 1, 2, 3, 4]; each seed draws its own training rows. TabPFN uses fewer seeds where the budget required it (500,000 rows: seeds [0], 1,000,000 rows: seeds [0]); cold start uses seeds [0, 1, 2]. A result over seeds is the mean over seeds; its 95% CI comes from the Phase 9 day-blocked, month-stratified bootstrap (B = 1000) with the mean taken inside every replicate.
-- **Comparisons** are paired (the same bootstrap replicates for both models), with Holm's adjustment within each family: an experiment's table, or one question within it (each model pair in the learning curve; TabPFN vs XGBoost, and settings within a model, in drift; D-038) (alpha = 0.05). A bootstrap p of 0 is shown as p < 0.001. A verdict says *better* only when the Holm-adjusted p is below alpha and the 95% CI of the difference excludes zero.
+- **Seeds** [0, 1, 2, 3, 4]; each seed draws its own training rows. TabPFN uses fewer seeds where the budget required it (500,000 rows: seeds [0], 1,000,000 rows: seeds [0]); cold start uses seeds [0, 1, 2]. A result over seeds is the mean over seeds; its 95% CI comes from the Phase 9 day-blocked, month-stratified bootstrap (B = 1,000; learning curve (equal data): B = 10,000; drift: static vs rolling context: B = 10,000) with the mean taken inside every replicate.
+- **Comparisons** are paired (the same bootstrap replicates for both models), with Holm's adjustment over each experiment's table, the family planned before the study ran (D-036; alpha = 0.05). A bootstrap p is never below 1/B, so with B = 1,000 Holm over the learning curve's 54 comparisons could never reach alpha; the learning curve and drift therefore use more replicates (D-039). Their tables also show, beside this primary p, the grouping used in stage1-v1.0 (D-038: one family per model pair in the learning curve; TabPFN vs XGBoost, and settings within a model, in drift), which was chosen after the first results were seen. A bootstrap p of 0 is shown as p < 1/B. A verdict says *better* only when the primary Holm-adjusted p is below alpha and the 95% CI of the difference excludes zero.
 - **Equal data** (the learning curve, the failure-rate sweep, cold start and the drift refits): XGBoost's training rows are exactly TabPFN's context rows, and each model's preprocessor is fitted on them. **Practical** (context selection): TabPFN's context differs from XGBoost's training set.
 - **TabPFN** runs through the Prior Labs API (v4_default, 4 estimators), contexts from train rows only (drift: rows whose outcome was known before the month started). Every job was priced for free before it ran. The student approved the plan at checkpoint 6 (decision D-035): 6,300,000 tokens; the Phase 10 jobs have used 6,182,380.
 
@@ -30,115 +30,115 @@ For each size, the training rows are drawn from train at the natural fail rate (
 
 | training rows | Logistic regression | XGBoost | TabPFN |
 |---|---|---|---|
-| 1,000 | 0.1873 [0.1722, 0.2026] | 0.1763 [0.1657, 0.1864] | 0.2321 [0.2169, 0.2470] |
-| 10,000 | 0.2756 [0.2555, 0.2959] | 0.2908 [0.2730, 0.3074] | 0.3249 [0.3066, 0.3430] |
-| 100,000 | 0.2900 [0.2689, 0.3109] | 0.3382 [0.3184, 0.3570] | 0.3490 [0.3291, 0.3685] |
-| 500,000 | 0.2896 [0.2684, 0.3113] | 0.3456 [0.3261, 0.3645] | 0.3533 [0.3329, 0.3730] |
-| 1,000,000 | 0.2904 [0.2693, 0.3120] | 0.3480 [0.3282, 0.3676] | 0.3534 [0.3331, 0.3729] |
-| 2,043,690 (full train) | 0.2904 [0.2692, 0.3118] | 0.3494 [0.3295, 0.3687] | 0.3532 [0.3331, 0.3728] |
+| 1,000 | 0.1873 [0.1720, 0.2033] | 0.1763 [0.1657, 0.1873] | 0.2321 [0.2168, 0.2480] |
+| 10,000 | 0.2756 [0.2557, 0.2960] | 0.2908 [0.2735, 0.3083] | 0.3249 [0.3064, 0.3439] |
+| 100,000 | 0.2900 [0.2686, 0.3117] | 0.3382 [0.3187, 0.3578] | 0.3490 [0.3282, 0.3694] |
+| 500,000 | 0.2896 [0.2683, 0.3117] | 0.3456 [0.3257, 0.3653] | 0.3533 [0.3325, 0.3739] |
+| 1,000,000 | 0.2904 [0.2690, 0.3124] | 0.3480 [0.3278, 0.3679] | 0.3534 [0.3327, 0.3736] |
+| 2,043,690 (full train) | 0.2904 [0.2689, 0.3123] | 0.3494 [0.3294, 0.3690] | 0.3532 [0.3326, 0.3737] |
 
 **Top-1% capture** (share of the sample's fails among the 1% highest scores of each settlement day):
 
 | training rows | Logistic regression | XGBoost | TabPFN |
 |---|---|---|---|
-| 1,000 | 0.0745 [0.0699, 0.0792] | 0.0747 [0.0706, 0.0792] | 0.0917 [0.0867, 0.0970] |
-| 10,000 | 0.1055 [0.0986, 0.1121] | 0.1117 [0.1054, 0.1188] | 0.1225 [0.1152, 0.1307] |
-| 100,000 | 0.1076 [0.1000, 0.1150] | 0.1231 [0.1153, 0.1314] | 0.1270 [0.1184, 0.1356] |
-| 500,000 | 0.1074 [0.0995, 0.1149] | 0.1262 [0.1184, 0.1348] | 0.1277 [0.1191, 0.1367] |
-| 1,000,000 | 0.1076 [0.0997, 0.1153] | 0.1264 [0.1181, 0.1350] | 0.1290 [0.1200, 0.1381] |
-| 2,043,690 (full train) | 0.1077 [0.0998, 0.1151] | 0.1252 [0.1167, 0.1339] | 0.1283 [0.1199, 0.1373] |
+| 1,000 | 0.0745 [0.0698, 0.0795] | 0.0747 [0.0705, 0.0795] | 0.0917 [0.0866, 0.0973] |
+| 10,000 | 0.1055 [0.0992, 0.1126] | 0.1117 [0.1053, 0.1191] | 0.1225 [0.1154, 0.1307] |
+| 100,000 | 0.1076 [0.1006, 0.1153] | 0.1231 [0.1156, 0.1320] | 0.1270 [0.1191, 0.1361] |
+| 500,000 | 0.1074 [0.1004, 0.1152] | 0.1262 [0.1184, 0.1350] | 0.1277 [0.1194, 0.1372] |
+| 1,000,000 | 0.1076 [0.1006, 0.1155] | 0.1264 [0.1184, 0.1356] | 0.1290 [0.1202, 0.1388] |
+| 2,043,690 (full train) | 0.1077 [0.1007, 0.1155] | 0.1252 [0.1168, 0.1346] | 0.1283 [0.1199, 0.1380] |
 
 **At the val_cal F1-max threshold** (F1, precision, recall):
 
 | training rows | metric | Logistic regression | XGBoost | TabPFN |
 |---|---|---|---|---|
-| 1,000 | F1 at the F1-max threshold | 0.2384 [0.2285, 0.2476] | 0.2433 [0.2334, 0.2530] | 0.2926 [0.2800, 0.3047] |
-| 10,000 | F1 at the F1-max threshold | 0.3232 [0.3110, 0.3349] | 0.3447 [0.3321, 0.3571] | 0.3603 [0.3491, 0.3713] |
-| 100,000 | F1 at the F1-max threshold | 0.3075 [0.2966, 0.3181] | 0.3616 [0.3509, 0.3725] | 0.3700 [0.3592, 0.3803] |
-| 500,000 | F1 at the F1-max threshold | 0.3088 [0.2979, 0.3194] | 0.3696 [0.3593, 0.3796] | 0.3690 [0.3584, 0.3790] |
-| 1,000,000 | F1 at the F1-max threshold | 0.3065 [0.2959, 0.3171] | 0.3742 [0.3633, 0.3857] | 0.3765 [0.3661, 0.3866] |
-| 2,043,690 (full train) | F1 at the F1-max threshold | 0.3124 [0.3008, 0.3232] | 0.3796 [0.3684, 0.3911] | 0.3768 [0.3655, 0.3878] |
+| 1,000 | F1 at the F1-max threshold | 0.2384 [0.2284, 0.2481] | 0.2433 [0.2328, 0.2534] | 0.2926 [0.2798, 0.3051] |
+| 10,000 | F1 at the F1-max threshold | 0.3232 [0.3106, 0.3352] | 0.3447 [0.3316, 0.3570] | 0.3603 [0.3481, 0.3721] |
+| 100,000 | F1 at the F1-max threshold | 0.3075 [0.2960, 0.3184] | 0.3616 [0.3499, 0.3724] | 0.3700 [0.3584, 0.3809] |
+| 500,000 | F1 at the F1-max threshold | 0.3088 [0.2972, 0.3198] | 0.3696 [0.3584, 0.3798] | 0.3690 [0.3577, 0.3795] |
+| 1,000,000 | F1 at the F1-max threshold | 0.3065 [0.2950, 0.3174] | 0.3742 [0.3620, 0.3857] | 0.3765 [0.3654, 0.3869] |
+| 2,043,690 (full train) | F1 at the F1-max threshold | 0.3124 [0.3004, 0.3238] | 0.3796 [0.3673, 0.3915] | 0.3768 [0.3647, 0.3881] |
 
 | training rows | metric | Logistic regression | XGBoost | TabPFN |
 |---|---|---|---|---|
-| 1,000 | Precision at the F1-max threshold | 0.1563 [0.1493, 0.1626] | 0.1944 [0.1832, 0.2047] | 0.2329 [0.2214, 0.2439] |
-| 10,000 | Precision at the F1-max threshold | 0.2339 [0.2242, 0.2436] | 0.2914 [0.2790, 0.3036] | 0.2854 [0.2748, 0.2955] |
-| 100,000 | Precision at the F1-max threshold | 0.2053 [0.1970, 0.2129] | 0.2732 [0.2644, 0.2818] | 0.2822 [0.2737, 0.2901] |
-| 500,000 | Precision at the F1-max threshold | 0.2065 [0.1981, 0.2141] | 0.2821 [0.2737, 0.2902] | 0.2769 [0.2685, 0.2849] |
-| 1,000,000 | Precision at the F1-max threshold | 0.2038 [0.1955, 0.2112] | 0.2930 [0.2838, 0.3022] | 0.2892 [0.2800, 0.2976] |
-| 2,043,690 (full train) | Precision at the F1-max threshold | 0.2108 [0.2022, 0.2188] | 0.3002 [0.2908, 0.3101] | 0.2914 [0.2827, 0.3001] |
+| 1,000 | Precision at the F1-max threshold | 0.1563 [0.1492, 0.1635] | 0.1944 [0.1831, 0.2056] | 0.2329 [0.2211, 0.2444] |
+| 10,000 | Precision at the F1-max threshold | 0.2339 [0.2237, 0.2438] | 0.2914 [0.2784, 0.3035] | 0.2854 [0.2746, 0.2961] |
+| 100,000 | Precision at the F1-max threshold | 0.2053 [0.1969, 0.2134] | 0.2732 [0.2639, 0.2818] | 0.2822 [0.2733, 0.2910] |
+| 500,000 | Precision at the F1-max threshold | 0.2065 [0.1980, 0.2146] | 0.2821 [0.2734, 0.2904] | 0.2769 [0.2682, 0.2854] |
+| 1,000,000 | Precision at the F1-max threshold | 0.2038 [0.1955, 0.2118] | 0.2930 [0.2833, 0.3025] | 0.2892 [0.2802, 0.2983] |
+| 2,043,690 (full train) | Precision at the F1-max threshold | 0.2108 [0.2019, 0.2193] | 0.3002 [0.2900, 0.3101] | 0.2914 [0.2820, 0.3008] |
 
 | training rows | metric | Logistic regression | XGBoost | TabPFN |
 |---|---|---|---|---|
-| 1,000 | Recall at the F1-max threshold | 0.5091 [0.4846, 0.5333] | 0.3403 [0.3275, 0.3532] | 0.3989 [0.3822, 0.4161] |
-| 10,000 | Recall at the F1-max threshold | 0.5305 [0.5089, 0.5520] | 0.4310 [0.4117, 0.4510] | 0.4974 [0.4774, 0.5174] |
-| 100,000 | Recall at the F1-max threshold | 0.6148 [0.5925, 0.6385] | 0.5382 [0.5165, 0.5609] | 0.5379 [0.5141, 0.5629] |
-| 500,000 | Recall at the F1-max threshold | 0.6131 [0.5911, 0.6369] | 0.5403 [0.5176, 0.5638] | 0.5529 [0.5290, 0.5766] |
-| 1,000,000 | Recall at the F1-max threshold | 0.6184 [0.5958, 0.6431] | 0.5225 [0.4998, 0.5463] | 0.5393 [0.5161, 0.5641] |
-| 2,043,690 (full train) | Recall at the F1-max threshold | 0.6032 [0.5803, 0.6269] | 0.5163 [0.4931, 0.5412] | 0.5327 [0.5084, 0.5580] |
+| 1,000 | Recall at the F1-max threshold | 0.5091 [0.4838, 0.5333] | 0.3403 [0.3275, 0.3533] | 0.3989 [0.3814, 0.4166] |
+| 10,000 | Recall at the F1-max threshold | 0.5305 [0.5082, 0.5523] | 0.4310 [0.4120, 0.4507] | 0.4974 [0.4771, 0.5174] |
+| 100,000 | Recall at the F1-max threshold | 0.6148 [0.5910, 0.6375] | 0.5382 [0.5163, 0.5599] | 0.5379 [0.5135, 0.5613] |
+| 500,000 | Recall at the F1-max threshold | 0.6131 [0.5890, 0.6360] | 0.5403 [0.5175, 0.5627] | 0.5529 [0.5290, 0.5759] |
+| 1,000,000 | Recall at the F1-max threshold | 0.6184 [0.5939, 0.6416] | 0.5225 [0.4995, 0.5454] | 0.5393 [0.5153, 0.5626] |
+| 2,043,690 (full train) | Recall at the F1-max threshold | 0.6032 [0.5792, 0.6264] | 0.5163 [0.4927, 0.5396] | 0.5327 [0.5086, 0.5560] |
 
 ![Learning curve: PR-AUC, top-1% capture and F1 vs training rows (log scale), mean over seeds with 95% CI bands](figures/study_learning_curve.png)
 
 *Figure: Learning curve: PR-AUC, top-1% capture and F1 vs training rows (log scale), mean over seeds with 95% CI bands. Files: `figures/study_learning_curve.png`, `.svg`.*
 
-**Paired comparisons** (Holm within each model pair):
+**Paired comparisons** (B = 10,000; p (Holm): Holm over all 54 comparisons of this table, as planned, the primary result; beside it the D-038 grouping, Holm within each model pair; D-039):
 
-| training rows | seeds | A - B | metric | A | B | difference [95% CI] | p (Holm) | verdict |
-|---|---|---|---|---|---|---|---|---|
-| 1,000 | 5 | TabPFN - XGBoost | PR-AUC | 0.2321 | 0.1763 | +0.0558 [+0.0493, +0.0623] | 0.018 | TabPFN better |
-| 1,000 | 5 | TabPFN - XGBoost | Top-1% capture | 0.0917 | 0.0747 | +0.0170 [+0.0140, +0.0203] | 0.018 | TabPFN better |
-| 1,000 | 5 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.2926 | 0.2433 | +0.0494 [+0.0444, +0.0539] | 0.018 | TabPFN better |
-| 1,000 | 5 | TabPFN - Logistic regression | PR-AUC | 0.2321 | 0.1873 | +0.0447 [+0.0377, +0.0513] | 0.018 | TabPFN better |
-| 1,000 | 5 | TabPFN - Logistic regression | Top-1% capture | 0.0917 | 0.0745 | +0.0172 [+0.0125, +0.0225] | 0.018 | TabPFN better |
-| 1,000 | 5 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.2926 | 0.2384 | +0.0543 [+0.0485, +0.0597] | 0.018 | TabPFN better |
-| 1,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.1763 | 0.1873 | -0.0110 [-0.0198, -0.0028] | 0.032 | Logistic regression better |
-| 1,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.0747 | 0.0745 | +0.0002 [-0.0048, +0.0051] | 0.912 | no significant difference |
-| 1,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.2433 | 0.2384 | +0.0049 [-0.0003, +0.0101] | 0.136 | no significant difference |
-| 10,000 | 5 | TabPFN - XGBoost | PR-AUC | 0.3249 | 0.2908 | +0.0341 [+0.0294, +0.0383] | 0.018 | TabPFN better |
-| 10,000 | 5 | TabPFN - XGBoost | Top-1% capture | 0.1225 | 0.1117 | +0.0108 [+0.0077, +0.0141] | 0.018 | TabPFN better |
-| 10,000 | 5 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3603 | 0.3447 | +0.0156 [+0.0119, +0.0197] | 0.018 | TabPFN better |
-| 10,000 | 5 | TabPFN - Logistic regression | PR-AUC | 0.3249 | 0.2756 | +0.0494 [+0.0418, +0.0566] | 0.018 | TabPFN better |
-| 10,000 | 5 | TabPFN - Logistic regression | Top-1% capture | 0.1225 | 0.1055 | +0.0169 [+0.0124, +0.0219] | 0.018 | TabPFN better |
-| 10,000 | 5 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3603 | 0.3232 | +0.0371 [+0.0323, +0.0417] | 0.018 | TabPFN better |
-| 10,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.2908 | 0.2756 | +0.0152 [+0.0055, +0.0252] | 0.018 | XGBoost better |
-| 10,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1117 | 0.1055 | +0.0062 [+0.0013, +0.0116] | 0.054 | no significant difference |
-| 10,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3447 | 0.3232 | +0.0215 [+0.0155, +0.0280] | 0.018 | XGBoost better |
-| 100,000 | 5 | TabPFN - XGBoost | PR-AUC | 0.3490 | 0.3382 | +0.0107 [+0.0079, +0.0139] | 0.018 | TabPFN better |
-| 100,000 | 5 | TabPFN - XGBoost | Top-1% capture | 0.1270 | 0.1231 | +0.0039 [+0.0017, +0.0062] | 0.018 | TabPFN better |
-| 100,000 | 5 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3700 | 0.3616 | +0.0085 [+0.0054, +0.0113] | 0.018 | TabPFN better |
-| 100,000 | 5 | TabPFN - Logistic regression | PR-AUC | 0.3490 | 0.2900 | +0.0590 [+0.0513, +0.0654] | 0.018 | TabPFN better |
-| 100,000 | 5 | TabPFN - Logistic regression | Top-1% capture | 0.1270 | 0.1076 | +0.0194 [+0.0145, +0.0243] | 0.018 | TabPFN better |
-| 100,000 | 5 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3700 | 0.3075 | +0.0625 [+0.0572, +0.0681] | 0.018 | TabPFN better |
-| 100,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.3382 | 0.2900 | +0.0482 [+0.0392, +0.0566] | 0.018 | XGBoost better |
-| 100,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1231 | 0.1076 | +0.0155 [+0.0107, +0.0205] | 0.018 | XGBoost better |
-| 100,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3616 | 0.3075 | +0.0540 [+0.0496, +0.0583] | 0.018 | XGBoost better |
-| 500,000 | 1 | TabPFN - XGBoost | PR-AUC | 0.3533 | 0.3477 | +0.0057 [+0.0025, +0.0089] | 0.018 | TabPFN better |
-| 500,000 | 1 | TabPFN - XGBoost | Top-1% capture | 0.1277 | 0.1268 | +0.0009 [-0.0027, +0.0046] | 0.668 | no significant difference |
-| 500,000 | 1 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3690 | 0.3838 | -0.0149 [-0.0197, -0.0099] | 0.018 | XGBoost better |
-| 500,000 | 1 | TabPFN - Logistic regression | PR-AUC | 0.3533 | 0.2860 | +0.0674 [+0.0594, +0.0743] | 0.018 | TabPFN better |
-| 500,000 | 1 | TabPFN - Logistic regression | Top-1% capture | 0.1277 | 0.1073 | +0.0204 [+0.0145, +0.0262] | 0.018 | TabPFN better |
-| 500,000 | 1 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3690 | 0.3061 | +0.0628 [+0.0572, +0.0685] | 0.018 | TabPFN better |
-| 500,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.3456 | 0.2896 | +0.0560 [+0.0474, +0.0638] | 0.018 | XGBoost better |
-| 500,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1262 | 0.1074 | +0.0187 [+0.0136, +0.0239] | 0.018 | XGBoost better |
-| 500,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3696 | 0.3088 | +0.0607 [+0.0556, +0.0659] | 0.018 | XGBoost better |
-| 1,000,000 | 1 | TabPFN - XGBoost | PR-AUC | 0.3534 | 0.3502 | +0.0032 [+0.0008, +0.0055] | 0.03 | TabPFN better |
-| 1,000,000 | 1 | TabPFN - XGBoost | Top-1% capture | 0.1290 | 0.1261 | +0.0028 [-0.0006, +0.0062] | 0.272 | no significant difference |
-| 1,000,000 | 1 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3765 | 0.3852 | -0.0087 [-0.0134, -0.0039] | 0.018 | XGBoost better |
-| 1,000,000 | 1 | TabPFN - Logistic regression | PR-AUC | 0.3534 | 0.2909 | +0.0625 [+0.0545, +0.0691] | 0.018 | TabPFN better |
-| 1,000,000 | 1 | TabPFN - Logistic regression | Top-1% capture | 0.1290 | 0.1082 | +0.0208 [+0.0149, +0.0267] | 0.018 | TabPFN better |
-| 1,000,000 | 1 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3765 | 0.3031 | +0.0733 [+0.0673, +0.0794] | 0.018 | TabPFN better |
-| 1,000,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.3480 | 0.2904 | +0.0576 [+0.0492, +0.0649] | 0.018 | XGBoost better |
-| 1,000,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1264 | 0.1076 | +0.0188 [+0.0135, +0.0243] | 0.018 | XGBoost better |
-| 1,000,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3742 | 0.3065 | +0.0678 [+0.0622, +0.0732] | 0.018 | XGBoost better |
-| 2,043,690 | 1 | TabPFN - XGBoost | PR-AUC | 0.3532 | 0.3494 | +0.0038 [+0.0011, +0.0063] | 0.018 | TabPFN better |
-| 2,043,690 | 1 | TabPFN - XGBoost | Top-1% capture | 0.1283 | 0.1252 | +0.0031 [-0.0002, +0.0061] | 0.272 | no significant difference |
-| 2,043,690 | 1 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3768 | 0.3796 | -0.0029 [-0.0062, +0.0003] | 0.272 | no significant difference |
-| 2,043,690 | 1 | TabPFN - Logistic regression | PR-AUC | 0.3532 | 0.2904 | +0.0629 [+0.0550, +0.0696] | 0.018 | TabPFN better |
-| 2,043,690 | 1 | TabPFN - Logistic regression | Top-1% capture | 0.1283 | 0.1077 | +0.0206 [+0.0145, +0.0267] | 0.018 | TabPFN better |
-| 2,043,690 | 1 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3768 | 0.3124 | +0.0644 [+0.0580, +0.0710] | 0.018 | TabPFN better |
-| 2,043,690 | 1 | XGBoost - Logistic regression | PR-AUC | 0.3494 | 0.2904 | +0.0591 [+0.0508, +0.0665] | 0.018 | XGBoost better |
-| 2,043,690 | 1 | XGBoost - Logistic regression | Top-1% capture | 0.1252 | 0.1077 | +0.0175 [+0.0123, +0.0229] | 0.018 | XGBoost better |
-| 2,043,690 | 1 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3796 | 0.3124 | +0.0673 [+0.0610, +0.0739] | 0.018 | XGBoost better |
+| training rows | seeds | A - B | metric | A | B | difference [95% CI] | p (Holm) | p (Holm, D-038 grouping) | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1,000 | 5 | TabPFN - XGBoost | PR-AUC | 0.2321 | 0.1763 | +0.0558 [+0.0491, +0.0625] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000 | 5 | TabPFN - XGBoost | Top-1% capture | 0.0917 | 0.0747 | +0.0170 [+0.0138, +0.0203] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000 | 5 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.2926 | 0.2433 | +0.0494 [+0.0442, +0.0542] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000 | 5 | TabPFN - Logistic regression | PR-AUC | 0.2321 | 0.1873 | +0.0447 [+0.0375, +0.0520] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000 | 5 | TabPFN - Logistic regression | Top-1% capture | 0.0917 | 0.0745 | +0.0172 [+0.0127, +0.0220] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000 | 5 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.2926 | 0.2384 | +0.0543 [+0.0484, +0.0599] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.1763 | 0.1873 | -0.0110 [-0.0196, -0.0028] | 0.0684 | 0.0304 | no significant difference |
+| 1,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.0747 | 0.0745 | +0.0002 [-0.0044, +0.0051] | 1 | 0.914 | no significant difference |
+| 1,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.2433 | 0.2384 | +0.0049 [-0.0004, +0.0101] | 0.403 | 0.138 | no significant difference |
+| 10,000 | 5 | TabPFN - XGBoost | PR-AUC | 0.3249 | 0.2908 | +0.0341 [+0.0294, +0.0387] | 0.0054 | 0.0018 | TabPFN better |
+| 10,000 | 5 | TabPFN - XGBoost | Top-1% capture | 0.1225 | 0.1117 | +0.0108 [+0.0076, +0.0141] | 0.0054 | 0.0018 | TabPFN better |
+| 10,000 | 5 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3603 | 0.3447 | +0.0156 [+0.0116, +0.0197] | 0.0054 | 0.0018 | TabPFN better |
+| 10,000 | 5 | TabPFN - Logistic regression | PR-AUC | 0.3249 | 0.2756 | +0.0494 [+0.0421, +0.0568] | 0.0054 | 0.0018 | TabPFN better |
+| 10,000 | 5 | TabPFN - Logistic regression | Top-1% capture | 0.1225 | 0.1055 | +0.0169 [+0.0126, +0.0218] | 0.0054 | 0.0018 | TabPFN better |
+| 10,000 | 5 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3603 | 0.3232 | +0.0371 [+0.0324, +0.0421] | 0.0054 | 0.0018 | TabPFN better |
+| 10,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.2908 | 0.2756 | +0.0152 [+0.0056, +0.0252] | 0.0144 | 0.006 | XGBoost better |
+| 10,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1117 | 0.1055 | +0.0062 [+0.0012, +0.0114] | 0.0992 | 0.0414 | no significant difference |
+| 10,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3447 | 0.3232 | +0.0215 [+0.0152, +0.0279] | 0.0054 | 0.0018 | XGBoost better |
+| 100,000 | 5 | TabPFN - XGBoost | PR-AUC | 0.3490 | 0.3382 | +0.0107 [+0.0078, +0.0136] | 0.0054 | 0.0018 | TabPFN better |
+| 100,000 | 5 | TabPFN - XGBoost | Top-1% capture | 0.1270 | 0.1231 | +0.0039 [+0.0015, +0.0062] | 0.022 | 0.014 | TabPFN better |
+| 100,000 | 5 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3700 | 0.3616 | +0.0085 [+0.0056, +0.0115] | 0.0054 | 0.0018 | TabPFN better |
+| 100,000 | 5 | TabPFN - Logistic regression | PR-AUC | 0.3490 | 0.2900 | +0.0590 [+0.0517, +0.0661] | 0.0054 | 0.0018 | TabPFN better |
+| 100,000 | 5 | TabPFN - Logistic regression | Top-1% capture | 0.1270 | 0.1076 | +0.0194 [+0.0146, +0.0247] | 0.0054 | 0.0018 | TabPFN better |
+| 100,000 | 5 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3700 | 0.3075 | +0.0625 [+0.0572, +0.0680] | 0.0054 | 0.0018 | TabPFN better |
+| 100,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.3382 | 0.2900 | +0.0482 [+0.0397, +0.0568] | 0.0054 | 0.0018 | XGBoost better |
+| 100,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1231 | 0.1076 | +0.0155 [+0.0107, +0.0209] | 0.0054 | 0.0018 | XGBoost better |
+| 100,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3616 | 0.3075 | +0.0540 [+0.0498, +0.0584] | 0.0054 | 0.0018 | XGBoost better |
+| 500,000 | 1 | TabPFN - XGBoost | PR-AUC | 0.3533 | 0.3477 | +0.0057 [+0.0025, +0.0088] | 0.0054 | 0.0018 | TabPFN better |
+| 500,000 | 1 | TabPFN - XGBoost | Top-1% capture | 0.1277 | 0.1268 | +0.0009 [-0.0028, +0.0046] | 1 | 0.691 | no significant difference |
+| 500,000 | 1 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3690 | 0.3838 | -0.0149 [-0.0200, -0.0098] | 0.0054 | 0.0018 | XGBoost better |
+| 500,000 | 1 | TabPFN - Logistic regression | PR-AUC | 0.3533 | 0.2860 | +0.0674 [+0.0595, +0.0749] | 0.0054 | 0.0018 | TabPFN better |
+| 500,000 | 1 | TabPFN - Logistic regression | Top-1% capture | 0.1277 | 0.1073 | +0.0204 [+0.0147, +0.0266] | 0.0054 | 0.0018 | TabPFN better |
+| 500,000 | 1 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3690 | 0.3061 | +0.0628 [+0.0573, +0.0685] | 0.0054 | 0.0018 | TabPFN better |
+| 500,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.3456 | 0.2896 | +0.0560 [+0.0476, +0.0642] | 0.0054 | 0.0018 | XGBoost better |
+| 500,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1262 | 0.1074 | +0.0187 [+0.0137, +0.0245] | 0.0054 | 0.0018 | XGBoost better |
+| 500,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3696 | 0.3088 | +0.0607 [+0.0557, +0.0659] | 0.0054 | 0.0018 | XGBoost better |
+| 1,000,000 | 1 | TabPFN - XGBoost | PR-AUC | 0.3534 | 0.3502 | +0.0032 [+0.0007, +0.0056] | 0.0992 | 0.062 | no significant difference |
+| 1,000,000 | 1 | TabPFN - XGBoost | Top-1% capture | 0.1290 | 0.1261 | +0.0028 [-0.0007, +0.0064] | 0.403 | 0.269 | no significant difference |
+| 1,000,000 | 1 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3765 | 0.3852 | -0.0087 [-0.0136, -0.0036] | 0.013 | 0.008 | XGBoost better |
+| 1,000,000 | 1 | TabPFN - Logistic regression | PR-AUC | 0.3534 | 0.2909 | +0.0625 [+0.0549, +0.0697] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000,000 | 1 | TabPFN - Logistic regression | Top-1% capture | 0.1290 | 0.1082 | +0.0208 [+0.0149, +0.0272] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000,000 | 1 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3765 | 0.3031 | +0.0733 [+0.0672, +0.0796] | 0.0054 | 0.0018 | TabPFN better |
+| 1,000,000 | 5 | XGBoost - Logistic regression | PR-AUC | 0.3480 | 0.2904 | +0.0576 [+0.0495, +0.0654] | 0.0054 | 0.0018 | XGBoost better |
+| 1,000,000 | 5 | XGBoost - Logistic regression | Top-1% capture | 0.1264 | 0.1076 | +0.0188 [+0.0134, +0.0247] | 0.0054 | 0.0018 | XGBoost better |
+| 1,000,000 | 5 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3742 | 0.3065 | +0.0678 [+0.0623, +0.0734] | 0.0054 | 0.0018 | XGBoost better |
+| 2,043,690 | 1 | TabPFN - XGBoost | PR-AUC | 0.3532 | 0.3494 | +0.0038 [+0.0013, +0.0063] | 0.03 | 0.018 | TabPFN better |
+| 2,043,690 | 1 | TabPFN - XGBoost | Top-1% capture | 0.1283 | 0.1252 | +0.0031 [-0.0002, +0.0064] | 0.403 | 0.269 | no significant difference |
+| 2,043,690 | 1 | TabPFN - XGBoost | F1 at the F1-max threshold | 0.3768 | 0.3796 | -0.0029 [-0.0061, +0.0002] | 0.403 | 0.269 | no significant difference |
+| 2,043,690 | 1 | TabPFN - Logistic regression | PR-AUC | 0.3532 | 0.2904 | +0.0629 [+0.0555, +0.0699] | 0.0054 | 0.0018 | TabPFN better |
+| 2,043,690 | 1 | TabPFN - Logistic regression | Top-1% capture | 0.1283 | 0.1077 | +0.0206 [+0.0146, +0.0270] | 0.0054 | 0.0018 | TabPFN better |
+| 2,043,690 | 1 | TabPFN - Logistic regression | F1 at the F1-max threshold | 0.3768 | 0.3124 | +0.0644 [+0.0579, +0.0712] | 0.0054 | 0.0018 | TabPFN better |
+| 2,043,690 | 1 | XGBoost - Logistic regression | PR-AUC | 0.3494 | 0.2904 | +0.0591 [+0.0509, +0.0669] | 0.0054 | 0.0018 | XGBoost better |
+| 2,043,690 | 1 | XGBoost - Logistic regression | Top-1% capture | 0.1252 | 0.1077 | +0.0175 [+0.0121, +0.0233] | 0.0054 | 0.0018 | XGBoost better |
+| 2,043,690 | 1 | XGBoost - Logistic regression | F1 at the F1-max threshold | 0.3796 | 0.3124 | +0.0673 [+0.0607, +0.0741] | 0.0054 | 0.0018 | XGBoost better |
 
 **Per-seed PR-AUC, TabPFN vs XGBoost** (Wilcoxon signed-rank over seeds; with five seeds the smallest possible two-sided p is 0.0625, so this test can only show consistency, not significance):
 
@@ -150,12 +150,12 @@ For each size, the training rows are drawn from train at the natural fail rate (
 
 **Reading (generated from the table above):**
 
-- 1,000 rows: TabPFN - XGBoost PR-AUC +0.0558 [+0.0493, +0.0623]: TabPFN better.
-- 10,000 rows: TabPFN - XGBoost PR-AUC +0.0341 [+0.0294, +0.0383]: TabPFN better.
-- 100,000 rows: TabPFN - XGBoost PR-AUC +0.0107 [+0.0079, +0.0139]: TabPFN better.
-- 500,000 rows: TabPFN - XGBoost PR-AUC +0.0057 [+0.0025, +0.0089]: TabPFN better.
-- 1,000,000 rows: TabPFN - XGBoost PR-AUC +0.0032 [+0.0008, +0.0055]: TabPFN better.
-- 2,043,690 rows: TabPFN - XGBoost PR-AUC +0.0038 [+0.0011, +0.0063]: TabPFN better.
+- 1,000 rows: TabPFN - XGBoost PR-AUC +0.0558 [+0.0491, +0.0625]: TabPFN better.
+- 10,000 rows: TabPFN - XGBoost PR-AUC +0.0341 [+0.0294, +0.0387]: TabPFN better.
+- 100,000 rows: TabPFN - XGBoost PR-AUC +0.0107 [+0.0078, +0.0136]: TabPFN better.
+- 500,000 rows: TabPFN - XGBoost PR-AUC +0.0057 [+0.0025, +0.0088]: TabPFN better.
+- 1,000,000 rows: TabPFN - XGBoost PR-AUC +0.0032 [+0.0007, +0.0056]: no significant difference.
+- 2,043,690 rows: TabPFN - XGBoost PR-AUC +0.0038 [+0.0013, +0.0063]: TabPFN better.
 
 ## 3. Failure-rate sweep (equal data)
 
@@ -303,105 +303,105 @@ In the recent and rolling settings XGBoost is refitted on exactly TabPFN's conte
 
 | month | setting | XGBoost | TabPFN |
 |---|---|---|---|
-| 21 | static, full train | 0.2301 [0.1967, 0.2671] | 0.2342 [0.2040, 0.2693] |
-| 21 | static, recent | 0.2117 [0.1767, 0.2507] | 0.2269 [0.1938, 0.2647] |
-| 21 | rolling (monthly refresh) | 0.2117 [0.1767, 0.2507] | 0.2269 [0.1938, 0.2647] |
-| 22 | static, full train | 0.3760 [0.3388, 0.4039] | 0.3800 [0.3436, 0.4075] |
-| 22 | static, recent | 0.3503 [0.3133, 0.3809] | 0.3639 [0.3260, 0.3953] |
-| 22 | rolling (monthly refresh) | 0.3425 [0.3076, 0.3712] | 0.3626 [0.3222, 0.3942] |
-| 23 | static, full train | 0.3859 [0.3556, 0.4176] | 0.3927 [0.3606, 0.4277] |
-| 23 | static, recent | 0.3547 [0.3239, 0.3905] | 0.3828 [0.3519, 0.4134] |
-| 23 | rolling (monthly refresh) | 0.3683 [0.3378, 0.4022] | 0.3845 [0.3509, 0.4197] |
-| 24 | static, full train | 0.3265 [0.2958, 0.3558] | 0.3302 [0.2990, 0.3603] |
-| 24 | static, recent | 0.3062 [0.2769, 0.3349] | 0.3212 [0.2894, 0.3528] |
-| 24 | rolling (monthly refresh) | 0.3188 [0.2887, 0.3490] | 0.3230 [0.2925, 0.3528] |
+| 21 | static, full train | 0.2301 [0.1966, 0.2681] | 0.2342 [0.2029, 0.2706] |
+| 21 | static, recent | 0.2117 [0.1759, 0.2533] | 0.2269 [0.1924, 0.2664] |
+| 21 | rolling (monthly refresh) | 0.2117 [0.1759, 0.2533] | 0.2269 [0.1924, 0.2664] |
+| 22 | static, full train | 0.3760 [0.3408, 0.4065] | 0.3800 [0.3440, 0.4104] |
+| 22 | static, recent | 0.3503 [0.3134, 0.3827] | 0.3639 [0.3255, 0.3972] |
+| 22 | rolling (monthly refresh) | 0.3425 [0.3081, 0.3731] | 0.3626 [0.3230, 0.3961] |
+| 23 | static, full train | 0.3859 [0.3539, 0.4199] | 0.3927 [0.3593, 0.4285] |
+| 23 | static, recent | 0.3547 [0.3214, 0.3914] | 0.3828 [0.3518, 0.4157] |
+| 23 | rolling (monthly refresh) | 0.3683 [0.3364, 0.4035] | 0.3845 [0.3501, 0.4221] |
+| 24 | static, full train | 0.3265 [0.2971, 0.3561] | 0.3302 [0.2999, 0.3602] |
+| 24 | static, recent | 0.3062 [0.2777, 0.3348] | 0.3212 [0.2912, 0.3522] |
+| 24 | rolling (monthly refresh) | 0.3188 [0.2886, 0.3484] | 0.3230 [0.2942, 0.3519] |
 
 **Top-1% capture per test month:**
 
 | month | setting | XGBoost | TabPFN |
 |---|---|---|---|
-| 21 | static, full train | 0.1696 [0.1477, 0.1894] | 0.1713 [0.1476, 0.1941] |
-| 21 | static, recent | 0.1713 [0.1467, 0.1949] | 0.1678 [0.1424, 0.1953] |
-| 21 | rolling (monthly refresh) | 0.1713 [0.1467, 0.1949] | 0.1678 [0.1424, 0.1953] |
-| 22 | static, full train | 0.1111 [0.0986, 0.1258] | 0.1100 [0.0987, 0.1243] |
-| 22 | static, recent | 0.1065 [0.0970, 0.1196] | 0.1100 [0.0975, 0.1271] |
-| 22 | rolling (monthly refresh) | 0.1054 [0.0938, 0.1206] | 0.1077 [0.0957, 0.1232] |
-| 23 | static, full train | 0.1127 [0.0974, 0.1285] | 0.1249 [0.1089, 0.1410] |
-| 23 | static, recent | 0.1111 [0.0925, 0.1299] | 0.1217 [0.1075, 0.1361] |
-| 23 | rolling (monthly refresh) | 0.1135 [0.0991, 0.1300] | 0.1208 [0.1058, 0.1373] |
-| 24 | static, full train | 0.1386 [0.1247, 0.1538] | 0.1366 [0.1240, 0.1504] |
-| 24 | static, recent | 0.1376 [0.1247, 0.1505] | 0.1347 [0.1215, 0.1475] |
-| 24 | rolling (monthly refresh) | 0.1386 [0.1269, 0.1533] | 0.1376 [0.1246, 0.1509] |
+| 21 | static, full train | 0.1696 [0.1475, 0.1915] | 0.1713 [0.1476, 0.1960] |
+| 21 | static, recent | 0.1713 [0.1463, 0.1964] | 0.1678 [0.1417, 0.1954] |
+| 21 | rolling (monthly refresh) | 0.1713 [0.1463, 0.1964] | 0.1678 [0.1417, 0.1954] |
+| 22 | static, full train | 0.1111 [0.0992, 0.1265] | 0.1100 [0.0989, 0.1249] |
+| 22 | static, recent | 0.1065 [0.0969, 0.1193] | 0.1100 [0.0974, 0.1263] |
+| 22 | rolling (monthly refresh) | 0.1054 [0.0938, 0.1205] | 0.1077 [0.0955, 0.1236] |
+| 23 | static, full train | 0.1127 [0.0968, 0.1286] | 0.1249 [0.1088, 0.1407] |
+| 23 | static, recent | 0.1111 [0.0933, 0.1292] | 0.1217 [0.1071, 0.1369] |
+| 23 | rolling (monthly refresh) | 0.1135 [0.0992, 0.1293] | 0.1208 [0.1054, 0.1370] |
+| 24 | static, full train | 0.1386 [0.1251, 0.1525] | 0.1366 [0.1236, 0.1499] |
+| 24 | static, recent | 0.1376 [0.1248, 0.1502] | 0.1347 [0.1221, 0.1470] |
+| 24 | rolling (monthly refresh) | 0.1386 [0.1273, 0.1519] | 0.1376 [0.1250, 0.1507] |
 
 **Brier (raw scores) per test month:**
 
 | month | setting | XGBoost | TabPFN |
 |---|---|---|---|
-| 21 | static, full train | 0.0213 [0.0193, 0.0233] | 0.0212 [0.0192, 0.0233] |
-| 21 | static, recent | 0.0216 [0.0196, 0.0237] | 0.0213 [0.0194, 0.0234] |
-| 21 | rolling (monthly refresh) | 0.0216 [0.0196, 0.0237] | 0.0213 [0.0194, 0.0234] |
-| 22 | static, full train | 0.0434 [0.0360, 0.0503] | 0.0433 [0.0359, 0.0502] |
-| 22 | static, recent | 0.0454 [0.0374, 0.0528] | 0.0451 [0.0371, 0.0524] |
-| 22 | rolling (monthly refresh) | 0.0458 [0.0376, 0.0534] | 0.0453 [0.0372, 0.0527] |
-| 23 | static, full train | 0.0429 [0.0390, 0.0472] | 0.0429 [0.0391, 0.0472] |
-| 23 | static, recent | 0.0450 [0.0411, 0.0494] | 0.0433 [0.0395, 0.0476] |
-| 23 | rolling (monthly refresh) | 0.0485 [0.0450, 0.0524] | 0.0462 [0.0425, 0.0501] |
-| 24 | static, full train | 0.0328 [0.0306, 0.0348] | 0.0329 [0.0307, 0.0348] |
-| 24 | static, recent | 0.0338 [0.0316, 0.0357] | 0.0331 [0.0309, 0.0351] |
-| 24 | rolling (monthly refresh) | 0.0331 [0.0307, 0.0351] | 0.0330 [0.0307, 0.0350] |
+| 21 | static, full train | 0.0213 [0.0193, 0.0233] | 0.0212 [0.0192, 0.0232] |
+| 21 | static, recent | 0.0216 [0.0196, 0.0236] | 0.0213 [0.0193, 0.0233] |
+| 21 | rolling (monthly refresh) | 0.0216 [0.0196, 0.0236] | 0.0213 [0.0193, 0.0233] |
+| 22 | static, full train | 0.0434 [0.0361, 0.0503] | 0.0433 [0.0360, 0.0501] |
+| 22 | static, recent | 0.0454 [0.0375, 0.0528] | 0.0451 [0.0372, 0.0525] |
+| 22 | rolling (monthly refresh) | 0.0458 [0.0378, 0.0533] | 0.0453 [0.0374, 0.0527] |
+| 23 | static, full train | 0.0429 [0.0392, 0.0474] | 0.0429 [0.0391, 0.0474] |
+| 23 | static, recent | 0.0450 [0.0411, 0.0496] | 0.0433 [0.0396, 0.0477] |
+| 23 | rolling (monthly refresh) | 0.0485 [0.0451, 0.0525] | 0.0462 [0.0427, 0.0502] |
+| 24 | static, full train | 0.0328 [0.0308, 0.0349] | 0.0329 [0.0308, 0.0349] |
+| 24 | static, recent | 0.0338 [0.0317, 0.0359] | 0.0331 [0.0311, 0.0352] |
+| 24 | rolling (monthly refresh) | 0.0331 [0.0310, 0.0353] | 0.0330 [0.0309, 0.0352] |
 
 ![Drift: PR-AUC, top-1% capture and Brier per test month](figures/study_drift.png)
 
 *Figure: Drift: PR-AUC, top-1% capture and Brier per test month. Files: `figures/study_drift.png`, `.svg`.*
 
-**Paired comparisons** (Holm within each family):
+**Paired comparisons** (B = 10,000; p (Holm): Holm over all 44 comparisons of this table, as planned, the primary result; beside it the D-038 grouping, Holm within each D-038 family; D-039):
 
-| Holm family | test month | data | A - B | metric | A | B | difference [95% CI] | p (Holm) | verdict |
-|---|---|---|---|---|---|---|---|---|---|
-| TabPFN vs XGBoost | 21 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.2269 | 0.2117 | +0.0152 [+0.0062, +0.0255] | 0.044 | TabPFN, rolling (monthly refresh) better |
-| TabPFN vs XGBoost | 21 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0213 | 0.0216 | -0.0003 [-0.0004, -0.0001] | 0.016 | TabPFN, rolling (monthly refresh) better |
-| TabPFN vs XGBoost | 21 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.2342 | 0.2301 | +0.0041 [-0.0015, +0.0105] | 0.91 | no significant difference |
-| TabPFN vs XGBoost | 21 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0212 | 0.0213 | -0.0001 [-0.0002, +0.0000] | 0.88 | no significant difference |
-| settings within a model | 21 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.2269 | 0.2342 | -0.0073 [-0.0146, -0.0006] | 0.308 | no significant difference |
-| settings within a model | 21 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0213 | 0.0212 | +0.0001 [+0.0000, +0.0002] | 0.064 | no significant difference |
-| settings within a model | 21 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.2117 | 0.2301 | -0.0184 [-0.0293, -0.0063] | 0.028 | XGBoost, static, full train better |
-| settings within a model | 21 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0216 | 0.0213 | +0.0003 [+0.0001, +0.0005] | 0.028 | XGBoost, static, full train better |
-| TabPFN vs XGBoost | 22 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.3626 | 0.3425 | +0.0202 [+0.0124, +0.0269] | 0.016 | TabPFN, rolling (monthly refresh) better |
-| TabPFN vs XGBoost | 22 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0453 | 0.0458 | -0.0005 [-0.0007, -0.0002] | 0.016 | TabPFN, rolling (monthly refresh) better |
-| TabPFN vs XGBoost | 22 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.3800 | 0.3760 | +0.0040 [-0.0001, +0.0080] | 0.504 | no significant difference |
-| TabPFN vs XGBoost | 22 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0433 | 0.0434 | -0.0001 [-0.0003, +0.0000] | 0.91 | no significant difference |
-| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.3626 | 0.3800 | -0.0173 [-0.0245, -0.0104] | 0.028 | TabPFN, static, full train better |
-| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0453 | 0.0433 | +0.0020 [+0.0013, +0.0028] | 0.028 | TabPFN, static, full train better |
-| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.3425 | 0.3760 | -0.0335 [-0.0403, -0.0262] | 0.028 | XGBoost, static, full train better |
-| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0458 | 0.0434 | +0.0024 [+0.0016, +0.0032] | 0.028 | XGBoost, static, full train better |
-| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | PR-AUC | 0.3626 | 0.3639 | -0.0012 [-0.0063, +0.0047] | 1 | no significant difference |
-| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | Brier | 0.0453 | 0.0451 | +0.0003 [-0.0001, +0.0005] | 0.828 | no significant difference |
-| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | PR-AUC | 0.3425 | 0.3503 | -0.0078 [-0.0147, +0.0008] | 0.592 | no significant difference |
-| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | Brier | 0.0458 | 0.0454 | +0.0004 [-0.0000, +0.0007] | 0.592 | no significant difference |
-| TabPFN vs XGBoost | 23 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.3845 | 0.3683 | +0.0162 [+0.0077, +0.0251] | 0.016 | TabPFN, rolling (monthly refresh) better |
-| TabPFN vs XGBoost | 23 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0462 | 0.0485 | -0.0023 [-0.0027, -0.0020] | 0.016 | TabPFN, rolling (monthly refresh) better |
-| TabPFN vs XGBoost | 23 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.3927 | 0.3859 | +0.0069 [+0.0021, +0.0118] | 0.12 | no significant difference |
-| TabPFN vs XGBoost | 23 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0429 | 0.0429 | -0.0000 [-0.0002, +0.0002] | 1 | no significant difference |
-| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.3845 | 0.3927 | -0.0082 [-0.0127, -0.0025] | 0.168 | no significant difference |
-| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0462 | 0.0429 | +0.0033 [+0.0026, +0.0040] | 0.028 | TabPFN, static, full train better |
-| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.3683 | 0.3859 | -0.0175 [-0.0250, -0.0083] | 0.028 | XGBoost, static, full train better |
-| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0485 | 0.0429 | +0.0056 [+0.0045, +0.0067] | 0.028 | XGBoost, static, full train better |
-| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | PR-AUC | 0.3845 | 0.3828 | +0.0018 [-0.0053, +0.0102] | 1 | no significant difference |
-| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | Brier | 0.0462 | 0.0433 | +0.0028 [+0.0020, +0.0037] | 0.028 | TabPFN, static, recent better |
-| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | PR-AUC | 0.3683 | 0.3547 | +0.0136 [+0.0032, +0.0251] | 0.168 | no significant difference |
-| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | Brier | 0.0485 | 0.0450 | +0.0035 [+0.0023, +0.0048] | 0.028 | XGBoost, static, recent better |
-| TabPFN vs XGBoost | 24 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.3230 | 0.3188 | +0.0041 [-0.0028, +0.0116] | 1 | no significant difference |
-| TabPFN vs XGBoost | 24 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0330 | 0.0331 | -0.0001 [-0.0003, +0.0001] | 1 | no significant difference |
-| TabPFN vs XGBoost | 24 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.3302 | 0.3265 | +0.0037 [-0.0009, +0.0085] | 0.91 | no significant difference |
-| TabPFN vs XGBoost | 24 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0329 | 0.0328 | +0.0000 [-0.0001, +0.0002] | 1 | no significant difference |
-| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.3230 | 0.3302 | -0.0072 [-0.0122, -0.0010] | 0.308 | no significant difference |
-| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0330 | 0.0329 | +0.0002 [-0.0001, +0.0004] | 1 | no significant difference |
-| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.3188 | 0.3265 | -0.0076 [-0.0151, +0.0003] | 0.504 | no significant difference |
-| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0331 | 0.0328 | +0.0003 [+0.0000, +0.0006] | 0.168 | no significant difference |
-| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | PR-AUC | 0.3230 | 0.3212 | +0.0017 [-0.0055, +0.0098] | 1 | no significant difference |
-| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | Brier | 0.0330 | 0.0331 | -0.0001 [-0.0004, +0.0002] | 1 | no significant difference |
-| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | PR-AUC | 0.3188 | 0.3062 | +0.0127 [+0.0029, +0.0237] | 0.15 | no significant difference |
-| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | Brier | 0.0331 | 0.0338 | -0.0006 [-0.0010, -0.0003] | 0.028 | XGBoost, rolling (monthly refresh) better |
+| D-038 family | test month | data | A - B | metric | A | B | difference [95% CI] | p (Holm) | p (Holm, D-038 grouping) | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TabPFN vs XGBoost | 21 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.2269 | 0.2117 | +0.0152 [+0.0061, +0.0255] | 0.018 | 0.0066 | TabPFN, rolling (monthly refresh) better |
+| TabPFN vs XGBoost | 21 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0213 | 0.0216 | -0.0003 [-0.0004, -0.0001] | 0.0066 | 0.0026 | TabPFN, rolling (monthly refresh) better |
+| TabPFN vs XGBoost | 21 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.2342 | 0.2301 | +0.0041 [-0.0014, +0.0105] | 1 | 0.949 | no significant difference |
+| TabPFN vs XGBoost | 21 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0212 | 0.0213 | -0.0001 [-0.0002, +0.0000] | 1 | 0.771 | no significant difference |
+| settings within a model | 21 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.2269 | 0.2342 | -0.0073 [-0.0145, -0.0003] | 0.802 | 0.422 | no significant difference |
+| settings within a model | 21 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0213 | 0.0212 | +0.0001 [+0.0000, +0.0002] | 0.248 | 0.151 | no significant difference |
+| settings within a model | 21 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.2117 | 0.2301 | -0.0184 [-0.0299, -0.0062] | 0.0784 | 0.0504 | no significant difference |
+| settings within a model | 21 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0216 | 0.0213 | +0.0003 [+0.0001, +0.0005] | 0.0784 | 0.0504 | no significant difference |
+| TabPFN vs XGBoost | 22 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.3626 | 0.3425 | +0.0202 [+0.0121, +0.0271] | 0.0044 | 0.0016 | TabPFN, rolling (monthly refresh) better |
+| TabPFN vs XGBoost | 22 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0453 | 0.0458 | -0.0005 [-0.0007, -0.0002] | 0.0044 | 0.0016 | TabPFN, rolling (monthly refresh) better |
+| TabPFN vs XGBoost | 22 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.3800 | 0.3760 | +0.0040 [-0.0003, +0.0080] | 1 | 0.578 | no significant difference |
+| TabPFN vs XGBoost | 22 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0433 | 0.0434 | -0.0001 [-0.0003, +0.0000] | 1 | 0.949 | no significant difference |
+| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.3626 | 0.3800 | -0.0173 [-0.0244, -0.0106] | 0.0044 | 0.0028 | TabPFN, static, full train better |
+| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0453 | 0.0433 | +0.0020 [+0.0013, +0.0028] | 0.0044 | 0.0028 | TabPFN, static, full train better |
+| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.3425 | 0.3760 | -0.0335 [-0.0404, -0.0259] | 0.0044 | 0.0028 | XGBoost, static, full train better |
+| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0458 | 0.0434 | +0.0024 [+0.0016, +0.0032] | 0.0044 | 0.0028 | XGBoost, static, full train better |
+| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | PR-AUC | 0.3626 | 0.3639 | -0.0012 [-0.0065, +0.0046] | 1 | 1 | no significant difference |
+| settings within a model | 22 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | Brier | 0.0453 | 0.0451 | +0.0003 [-0.0001, +0.0005] | 1 | 0.71 | no significant difference |
+| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | PR-AUC | 0.3425 | 0.3503 | -0.0078 [-0.0147, +0.0006] | 1 | 0.535 | no significant difference |
+| settings within a model | 22 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | Brier | 0.0458 | 0.0454 | +0.0004 [-0.0000, +0.0008] | 1 | 0.535 | no significant difference |
+| TabPFN vs XGBoost | 23 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.3845 | 0.3683 | +0.0162 [+0.0077, +0.0248] | 0.0066 | 0.0026 | TabPFN, rolling (monthly refresh) better |
+| TabPFN vs XGBoost | 23 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0462 | 0.0485 | -0.0023 [-0.0027, -0.0020] | 0.0044 | 0.0016 | TabPFN, rolling (monthly refresh) better |
+| TabPFN vs XGBoost | 23 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.3927 | 0.3859 | +0.0069 [+0.0019, +0.0120] | 0.18 | 0.072 | no significant difference |
+| TabPFN vs XGBoost | 23 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0429 | 0.0429 | -0.0000 [-0.0002, +0.0002] | 1 | 1 | no significant difference |
+| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.3845 | 0.3927 | -0.0082 [-0.0127, -0.0024] | 0.156 | 0.096 | no significant difference |
+| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0462 | 0.0429 | +0.0033 [+0.0025, +0.0040] | 0.0044 | 0.0028 | TabPFN, static, full train better |
+| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.3683 | 0.3859 | -0.0175 [-0.0248, -0.0085] | 0.0066 | 0.004 | XGBoost, static, full train better |
+| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0485 | 0.0429 | +0.0056 [+0.0045, +0.0067] | 0.0044 | 0.0028 | XGBoost, static, full train better |
+| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | PR-AUC | 0.3845 | 0.3828 | +0.0018 [-0.0051, +0.0103] | 1 | 1 | no significant difference |
+| settings within a model | 23 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | Brier | 0.0462 | 0.0433 | +0.0028 [+0.0020, +0.0037] | 0.0044 | 0.0028 | TabPFN, static, recent better |
+| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | PR-AUC | 0.3683 | 0.3547 | +0.0136 [+0.0035, +0.0246] | 0.18 | 0.111 | no significant difference |
+| settings within a model | 23 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | Brier | 0.0485 | 0.0450 | +0.0035 [+0.0022, +0.0047] | 0.0044 | 0.0028 | XGBoost, static, recent better |
+| TabPFN vs XGBoost | 24 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | PR-AUC | 0.3230 | 0.3188 | +0.0041 [-0.0030, +0.0120] | 1 | 0.99 | no significant difference |
+| TabPFN vs XGBoost | 24 | equal data | TabPFN, rolling (monthly refresh) - XGBoost, rolling (monthly refresh) | Brier | 0.0330 | 0.0331 | -0.0001 [-0.0003, +0.0001] | 1 | 0.99 | no significant difference |
+| TabPFN vs XGBoost | 24 | equal data | TabPFN, static, full train - XGBoost, static, full train | PR-AUC | 0.3302 | 0.3265 | +0.0037 [-0.0011, +0.0083] | 1 | 0.949 | no significant difference |
+| TabPFN vs XGBoost | 24 | equal data | TabPFN, static, full train - XGBoost, static, full train | Brier | 0.0329 | 0.0328 | +0.0000 [-0.0001, +0.0002] | 1 | 1 | no significant difference |
+| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | PR-AUC | 0.3230 | 0.3302 | -0.0072 [-0.0123, -0.0012] | 0.392 | 0.216 | no significant difference |
+| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, full train | Brier | 0.0330 | 0.0329 | +0.0002 [-0.0001, +0.0004] | 1 | 0.961 | no significant difference |
+| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | PR-AUC | 0.3188 | 0.3265 | -0.0076 [-0.0158, +0.0003] | 1 | 0.535 | no significant difference |
+| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, full train | Brier | 0.0331 | 0.0328 | +0.0003 [+0.0001, +0.0006] | 0.26 | 0.153 | no significant difference |
+| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | PR-AUC | 0.3230 | 0.3212 | +0.0017 [-0.0053, +0.0094] | 1 | 1 | no significant difference |
+| settings within a model | 24 | same model, other data | TabPFN, rolling (monthly refresh) - TabPFN, static, recent | Brier | 0.0330 | 0.0331 | -0.0001 [-0.0004, +0.0002] | 1 | 1 | no significant difference |
+| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | PR-AUC | 0.3188 | 0.3062 | +0.0127 [+0.0025, +0.0234] | 0.307 | 0.175 | no significant difference |
+| settings within a model | 24 | same model, other data | XGBoost, rolling (monthly refresh) - XGBoost, static, recent | Brier | 0.0331 | 0.0338 | -0.0006 [-0.0010, -0.0002] | 0.018 | 0.0114 | XGBoost, rolling (monthly refresh) better |
 
 ## 6. Context selection (practical)
 
@@ -506,12 +506,12 @@ Wall-clock times measured when each learning-curve fit or API job first ran (a r
 
 | condition | evidence (TabPFN - XGBoost) | draft recommendation | see |
 |---|---|---|---|
-| training data of about 1,000 rows | PR-AUC +0.0558 [+0.0493, +0.0623], p (Holm) 0.018 | TabPFN | section 2 |
-| training data of about 10,000 rows | PR-AUC +0.0341 [+0.0294, +0.0383], p (Holm) 0.018 | TabPFN | section 2 |
-| training data of about 100,000 rows | PR-AUC +0.0107 [+0.0079, +0.0139], p (Holm) 0.018 | TabPFN | section 2 |
-| training data of about 500,000 rows | PR-AUC +0.0057 [+0.0025, +0.0089], p (Holm) 0.018 | TabPFN | section 2 |
-| training data of about 1,000,000 rows | PR-AUC +0.0032 [+0.0008, +0.0055], p (Holm) 0.03 | TabPFN | section 2 |
-| training data of about 2,043,690 rows | PR-AUC +0.0038 [+0.0011, +0.0063], p (Holm) 0.018 | TabPFN | section 2 |
+| training data of about 1,000 rows | PR-AUC +0.0558 [+0.0491, +0.0625], p (Holm) 0.0054 | TabPFN | section 2 |
+| training data of about 10,000 rows | PR-AUC +0.0341 [+0.0294, +0.0387], p (Holm) 0.0054 | TabPFN | section 2 |
+| training data of about 100,000 rows | PR-AUC +0.0107 [+0.0078, +0.0136], p (Holm) 0.0054 | TabPFN | section 2 |
+| training data of about 500,000 rows | PR-AUC +0.0057 [+0.0025, +0.0088], p (Holm) 0.0054 | TabPFN | section 2 |
+| training data of about 1,000,000 rows | PR-AUC +0.0032 [+0.0007, +0.0056], p (Holm) 0.0992 | either (no significant gap) | section 2 |
+| training data of about 2,043,690 rows | PR-AUC +0.0038 [+0.0013, +0.0063], p (Holm) 0.03 | TabPFN | section 2 |
 | training fail share 3% | PR-AUC +0.0297 [+0.0252, +0.0341], p (Holm) 0.006 | TabPFN | section 3 |
 | training fail share 3% | Brier after prior correction -0.0009 [-0.0011, -0.0007], p (Holm) 0.006 | TabPFN | section 3 |
 | training fail share 10% | PR-AUC +0.0193 [+0.0158, +0.0224], p (Holm) 0.006 | TabPFN | section 3 |
@@ -526,7 +526,7 @@ Wall-clock times measured when each learning-curve fit or API job first ran (a r
 | drift (TabPFN: rolling - static recent context) | PR-AUC A - B: month 22 -0.0012, month 23 +0.0018, month 24 +0.0017; A significantly better (Holm) in 0, B in 0 of 3 months | no significant gain from refreshing | section 5 |
 | drift (XGBoost: monthly refit - static recent fit) | PR-AUC A - B: month 22 -0.0078, month 23 +0.0136, month 24 +0.0127; A significantly better (Holm) in 0, B in 0 of 3 months | no significant gain from refitting | section 5 |
 | drift (TabPFN: rolling recent context - full train) | PR-AUC A - B: month 21 -0.0073, month 22 -0.0173, month 23 -0.0082, month 24 -0.0072; A significantly better (Holm) in 0, B in 1 of 4 months | keep the full-train context | section 5 |
-| drift (XGBoost: monthly refit on recent - full train) | PR-AUC A - B: month 21 -0.0184, month 22 -0.0335, month 23 -0.0175, month 24 -0.0076; A significantly better (Holm) in 0, B in 3 of 4 months | keep the full-train model | section 5 |
+| drift (XGBoost: monthly refit on recent - full train) | PR-AUC A - B: month 21 -0.0184, month 22 -0.0335, month 23 -0.0175, month 24 -0.0076; A significantly better (Holm) in 0, B in 2 of 4 months | keep the full-train model | section 5 |
 | TabPFN context size and API cost | smallest context not significantly worse than full_train: best_selected (100,000 rows; PR-AUC -0.0015 [-0.0034, +0.0004] vs full_train; 88,362 vs 2,386,147 tokens to score the sample) | use the smallest context that is not worse | section 6 |
 | probabilities used as probabilities (not only for ranking) | Brier calibrated - raw: Logistic regression (isotonic) -0.19440; XGBoost (platt) +0.00010; TabPFN (isotonic) +0.00010; TabPFN, best selected context (platt) +0.00020 | calibrate: Logistic regression; raw scores already better calibrated on test: XGBoost, TabPFN, TabPFN, best selected context | section 7 |
 | latency and running cost | section 8 (measured times) and the token columns of section 6 | [STUDENT: weigh the API round trip and token cost against XGBoost's local scoring for the intended use] | section 8 |

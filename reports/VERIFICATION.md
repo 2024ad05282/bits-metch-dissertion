@@ -346,3 +346,18 @@ usage log shows all 15 jobs charged.
 | 6 | Optional sensitivity check: rerun the Phase 10 bootstrap with B = 10,000 under the original one-family Holm (local, no API tokens; needs a config change and your approval) | removes the post-hoc concern in 9 | 1–2 h compute |
 | 7 | Optional engineering: record git state at the start of each run, give `report` a manifest, list inputs in the Phase 10 manifests, and try `all` in dev mode on a fresh clone | deviations 12–14 | 2–3 h (dev `all` uses a few dev-mode API tokens) |
 | 8 | Rewrite the drafted text (`06` guideline, `stage1_summary.md`) in your own words | the spec marks it as a starting point | several days (dissertation, not tomorrow) |
+
+## Follow-up, 2026-12-18 (stage1-v1.1)
+
+The check above is kept as it was on 2026-12-17. At the student's request, two items were
+then done without new fits, API calls or changes to `outputs/stage1/`:
+
+- **Item 6 (sensitivity check):** the learning curve and drift were re-analysed from the
+  saved scores with B = 10,000. The planned one-family Holm (D-036) is again the primary
+  result, and the D-038 grouping is shown beside it (D-039). TabPFN - XGBoost PR-AUC stays
+  significant at every learning-curve size except 1,000,000 rows (Holm p 0.099). In total
+  4 verdicts changed (see `PROGRESS.md`, 2026-12-18).
+- **Item 7, the engineering part:** the git state is now recorded at the start of each run,
+  with a hash of uncommitted code. `report` writes a manifest, and the experiment and
+  export-stage2 manifests list their input files (D-040). `all` in dev mode was **not** run;
+  it uses API tokens, so it waits until the student has checked the Prior Labs terms.
