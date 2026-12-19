@@ -15,8 +15,8 @@
 
 ## Abstract
 
-<!-- 222 words; sources: reports/tables/split_summary.csv, final_test_full_metrics.csv, final_test_sample_comparisons.csv, study_learning_curve_comparisons.csv, final_test_reason_metrics.csv, stage2_rules_train.csv, stage2_sim_summary_s2_tune.csv, stage2_prelim_diffs.csv -->
-Settlement fails cost market participants cash penalties under the EU Central Securities Depositories Regulation, and operations teams have limited hours to prevent them. This project builds a two-stage system on a public synthetic dataset of 3,144,572 trades. Stage 1 predicts the probability that a trade fails and the likely reason. On all 551,978 test trades, XGBoost reached a PR-AUC of 0.345 (no-skill 0.045). The pretrained TabPFN model added +0.0038 PR-AUC on a 100,000-trade test sample (Holm-adjusted p = 0.036); in the learning-curve study its gain was +0.0558 with 1,000 training rows and +0.0038 with 2,043,690. The reason model reached a macro-F1 of 0.681. Stage 2, the subject of this mid-term report, turns these predictions into one of five corrective actions per trade and a daily review queue. It combines pre-registered evidence rules validated with Wilson intervals (4 of 12 kept), a confidence scorer, a cost model in euros, a decision table with explicit "No action" and escalation outcomes, and a capacity prioritiser that ranks trades by net benefit per analyst hour. On one development month (24 settlement days, default parameters), the engine's mean daily penalty avoided at the 2% budget was €35,087, against €12,230 for risk-only ranking (difference +€22,858 [+€7,712, +€48,755]). These are simulated expected values and preliminary results; the pre-registered hypotheses are tested once on the test months in the final.
+<!-- 233 words; sources: reports/tables/split_summary.csv, final_test_full_metrics.csv, final_test_sample_comparisons.csv, study_learning_curve_comparisons.csv, final_test_reason_metrics.csv, stage2_rules_train.csv, stage2_sim_summary_s2_tune.csv, stage2_prelim_diffs.csv -->
+Settlement fails incur cash penalties under the EU Central Securities Depositories Regulation, and operations teams have limited hours to prevent them. On a public synthetic dataset of 3,144,572 trades, Stage 1 predicts the probability that a trade fails and its likely reason. On all 551,978 test trades XGBoost reached a PR-AUC of 0.345 (no-skill 0.045); the pretrained TabPFN added +0.0038 on a 100,000-trade sample (Holm-adjusted p = 0.036), and +0.0558 with 1,000 training rows. The reason model reached a macro-F1 of 0.681. Stage 2, the subject of this report, turns these predictions into one of five corrective actions per trade and a daily review queue. It combines pre-registered evidence rules (4 of 12 kept after Wilson-interval validation), a confidence scorer, a cost model, a decision table with explicit "No action" and escalation outcomes, and ranking by net benefit per analyst hour. On one development month (24 settlement days, default parameters) at the 2% budget, the engine avoided more penalty per day than risk-only ranking (+€22,858 [+€7,712, +€48,755], better on 21 of 24 days) but prevented fewer fails (8.06 vs 19.05), because it prioritises large-notional trades. An expected-loss ranking avoided a similar penalty, but the engine saved more net of action costs (+€12,271 [+€8,119, +€16,700]), so the gain mainly reflects cost awareness. All money figures are simulated expected values; the results are preliminary, and the pre-registered hypotheses are tested once on the test months.
 
 ## 1. Introduction
 
@@ -305,7 +305,7 @@ flowchart TD
 - **Hours budget per day:** H_day = budget × n_day × 0.25 h, for budgets 1%, 2%, 5% of the day's trades (primary 2%).
 - **Tiers:** tier 1 (high-value escalations, rule 1) is queued first, by EP; then every other acting decision by V. **Greedy fill:** take each trade that fits in the hours left, skip the rest and keep going. no_action trades are never queued.
 - **Count check:** every review counts as one trade, k = ⌈budget × n_day⌉.
-- **Exact check:** per day and budget, `scipy.optimize.milp` solves the same tier-2 knapsack exactly. On s2_tune, greedy ÷ optimal NB is at least 0.99886 (median 1.00000); Proposition 3 (greedy ≥ optimum − the largest NB) holds on every one of the 72 day-budget cells; the solver needs at most 0.050 s.
+- **Exact check:** per day and budget, `scipy.optimize.milp` solves the same tier-2 knapsack exactly. On s2_tune, greedy ÷ optimal NB is at least 0.99886 (median 1.00000); Proposition 3 (greedy ≥ optimum − the largest NB) holds on every one of the 72 day-budget cells; the solver needs at most 0.047 s.
 - **Tier-1 load** at 2%: between 0.0% and 21.5% of the day's hours (median 9.0%). <!-- source: reports/tables/stage2_prelim_tier1.csv, outputs/stage2/preliminary/results.json -->
 
 ### 4.7 Break-even explanations
@@ -410,15 +410,15 @@ s2_tune has 134,979 trades over 24 settlement days (2025-07-01 to 2025-08-04), 3
 
 ### 5.3 Classification view (O3)
 
-On the 3,596 trades that Stage 1 flags (`p_fail_final` ≥ 0.1536, the F1-max threshold; 1,064 fail), every method gives each trade one of the five actions, without the capacity step. The true class is no_action for a trade that settles, else the action of its reason. Cause-action accuracy: among the failing trades a method acts on, the share whose action is the true reason's action. A value-based "No action" on a small failing trade lowers macro-F1 by design.
+On the 3,596 trades that Stage 1 flags (`p_fail_final` ≥ 0.1536, the F1-max threshold; 1,064 fail), every method gives each trade one of the five actions, without the capacity step. The true class is no_action for a trade that settles, else the action of its reason. Cause-action accuracy: among the failing trades a method acts on, the share whose action is the true reason's action; escalation-tolerant: the same, but escalate also counts as right for any cause (operations can resolve any cause). A value-based "No action" on a small failing trade lowers macro-F1 by design.
 
 <!-- source: reports/tables/stage2_classification_s2_tune.csv -->
-| method | macro-F1 (5 classes) | cause-action accuracy [95% CI] | closed as no_action | of those, really settled [95% CI] |
-|---|---|---|---|---|
-| Engine | 0.269 | 52.8% [48.6%, 57.0%] | 51.3% | 72.1% [70.0%, 74.1%] |
-| Risk-only (also expected-loss and random) | 0.218 | 71.6% [68.8%, 74.2%] | 0.0% | n/a |
-| Static rules | 0.197 | 69.0% [66.1%, 71.8%] | 4.0% | 80.4% [73.2%, 86.1%] |
-| Multi-class XGBoost | 0.307 | 68.8% [65.5%, 71.9%] | 31.5% | 76.8% [74.2%, 79.1%] |
+| method | macro-F1 (5 classes) | cause-action accuracy [95% CI] | escalation-tolerant [95% CI] | closed as no_action | of those, really settled [95% CI] |
+|---|---|---|---|---|---|
+| Engine | 0.269 | 52.8% [48.6%, 57.0%] | 87.2% [84.2%, 89.8%] | 51.3% | 72.1% [70.0%, 74.1%] |
+| Risk-only (also expected-loss and random) | 0.218 | 71.6% [68.8%, 74.2%] | 72.5% [69.7%, 75.1%] | 0.0% | n/a |
+| Static rules | 0.197 | 69.0% [66.1%, 71.8%] | 69.4% [66.5%, 72.1%] | 4.0% | 80.4% [73.2%, 86.1%] |
+| Multi-class XGBoost | 0.307 | 68.8% [65.5%, 71.9%] | 70.9% [67.7%, 74.0%] | 31.5% | 76.8% [74.2%, 79.1%] |
 
 Multi-class XGBoost: val_tune log loss 0.1651, macro-F1 0.3059.
 
@@ -481,7 +481,12 @@ One trade per action, picked deterministically (the trade whose NB is closest to
 
 ### 5.7 What these results do and do not show
 
-- **They show** how the engine behaves on one development month with the pre-registered defaults. At 2%, the engine's mean daily penalty avoided minus risk-only's is +€22,858 [+€7,712, +€48,755] (CI above 0): this is the RH1 preview. The A4 preview (action by expected value vs the action of the most likely reason) gives −€1,101 [−€3,000, +€506] per day in net saving for the variant (CI includes 0), and the A5 preview (rank by NB instead of NB per hour) +€213 [−€236, +€802] (CI includes 0).
+- **They show** how the engine behaves on one development month with the pre-registered defaults:
+  - **Engine vs risk-only (RH1 preview).** At 2% the engine avoids more penalty than risk-only ranking: +€22,858 [+€7,712, +€48,755] per day (CI above 0; engine better on 21 of 24 days). It prevents fewer fails: 8.06 vs 19.05 per day, because its value per analyst hour grows with the notional, so it prioritises large-notional trades.
+  - **Engine vs expected-loss.** Expected-loss ranking (by EP, which also uses the notional) avoids a similar penalty (engine minus expected-loss +€2,382 [−€703, +€6,171], CI includes 0), but the engine's net saving is higher (+€12,271 [+€8,119, +€16,700] per day, CI above 0). On this month the engine's gain therefore comes mainly from cost awareness: it spends less on actions for the same penalty avoided. Removing the cost calculator (A3) is also the largest ablation: −€8,502 [−€13,558, −€4,514] per day in net saving.
+  - **Ablations A4 and A5 are inconclusive.** A4 (the action of the most likely reason, RH2 preview) −€1,101 [−€3,000, +€506] (CI includes 0); A5 (rank by NB, RH3 preview) +€213 [−€236, +€802] (CI includes 0), which points the other way (the NB ranking did better).
+  - **A1, A2 and A6 barely change the money** (daily net saving, variant minus engine: A1 +€13 [−€110, +€106]; A2 +€24 [€0, +€72]; A6 +€183 [−€385, +€895]). The evidence rules, the confidence scorer and the escalation rules are there for trust and safety, which the RH4 and RH5 previews check, not for savings. These results do not show that every component adds money.
+  - **Review mix.** 58.8% of the engine's reviews at 2% are escalations, above the pre-registered tuning cap of 30%, and 80.1% of its reviews are on trades that settle anyway. Both are targets of the tuning in the final.
 - **They do not show** that any hypothesis holds: s2_tune has 24 settlement days, the parameters are untuned defaults, and the tests are previews. The verdicts come once, on test, in the final.
 - Every money figure is a simulated expected value under the assumptions in `docs/stage2_assumptions.md`, which the engine and the simulator share; the final adds a misspecified mode in which only the simulator changes them.
 - The data are synthetic, so the absolute amounts are upper bounds and the conclusions rest on relative comparisons between methods. The engine cannot catch fails with no visible reason (the dataset's hard case H4).
@@ -491,6 +496,8 @@ One trade per action, picked deterministically (the trade whose NB is closest to
 - **Synthetic data and generator circularity.** The labels come from a generator that uses the same kind of attributes the models see, so the models may partly learn the generator back. Absolute numbers are upper bounds; the conclusions rest on relative comparisons between methods.
 - **Shared assumptions.** The engine and the simulator use the same cost assumptions, which favours the engine. The final adds a misspecified mode in which only the simulator changes them (RH6).
 - **No days-late data.** The dataset has no actual settlement date, so days late, action costs and effectiveness are assumptions, and every money figure is an expected value, not an observed outcome.
+- **Escalations and wasted reviews.** At 2%, 58.8% of the engine's reviews are escalations, above the pre-registered tuning cap of 30%, and 80.1% of its reviews are on trades that settle anyway. <!-- source: reports/tables/stage2_sim_summary_s2_tune.csv -->
+- **The multi-class XGBoost baseline may be under-trained:** 15 of 20 tuning trials reached the 2,000-round cap (D-061), so the engine's lead over it may be overstated. <!-- source: reports/tables/stage2_multiclass_xgb_trials.csv -->
 - **One development month.** s2_tune has 24 settlement days, so the tests have little power; the results are previews.
 - **SHAP from XGBoost only.** The SHAP columns come from XGBoost, also for trades whose `p_fail_final` comes from TabPFN.
 - **Fail-rate shift.** val_cal 2.31%, test 4.47%, test months 22–23 5.64% <!-- source: reports/tables/stage2_input_check.csv -->. The engine's money values scale with P(fail), so the final checks a time-respecting base-rate update (N7).
@@ -500,8 +507,8 @@ One trade per action, picked deterministically (the trade whose NB is closest to
 
 | when ([STUDENT] adjust) | work |
 |---|---|
-| by 27 Dec 2026 | tuning on s2_tune and one honest validation on s2_holdout, then the engine freeze |
-| 28 Dec 2026 – 12 Jan 2027 | the one-time test evaluation, with verdicts for RH1–RH6; the agent layer (LangGraph orchestration, local SLM notes, the faithfulness checker, human approval and the audit log; O4) |
+| by 27 Dec 2026 | tuning on s2_tune and one honest validation on s2_holdout, then the engine freeze. Tuning targets: the escalation share of reviews (58.8% at 2%, cap 30%) and the reviews on trades that settle anyway (80.1%). Before the final, raise the multi-class XGBoost's 2,000-round cap (logged as a deviation, D-061) |
+| 28 Dec 2026 – 12 Jan 2027 | the one-time test evaluation, with verdicts for RH1–RH6, and engine vs expected-loss as a key comparison (outside the pre-registered families, so reported as an added, logged comparison); the agent layer (LangGraph orchestration, local SLM notes, the faithfulness checker, human approval and the audit log; O4) |
 | 12 – 21 Jan 2027 | agent evaluation and the experiments: ablation, sensitivity with the misspecified mode, decision stability and the robust variant, the base-rate update, joint vs two-step optimisation, the T+1 what-if, the reason mix, and Stage 1 model choice in money |
 | 19 – 31 Jan 2027 | integration and the final report |
 

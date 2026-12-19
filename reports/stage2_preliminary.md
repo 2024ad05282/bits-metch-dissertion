@@ -285,9 +285,9 @@ Per day and budget: the greedy fill against `scipy.optimize.milp` on the tier-2 
 <!-- source: reports/tables/stage2_prelim_exact_greedy.csv -->
 | budget | days | greedy ÷ optimal NB, worst day | median day | Proposition 3 holds every day | milp time, median / max (s) |
 |---|---|---|---|---|---|
-| 1% | 24 | 0.99890 | 1.00000 | yes | 0.018 / 0.043 |
-| 2% | 24 | 0.99970 | 1.00000 | yes | 0.021 / 0.044 |
-| 5% | 24 | 1.00000 | 1.00000 | yes | 0.018 / 0.050 |
+| 1% | 24 | 0.99890 | 1.00000 | yes | 0.021 / 0.047 |
+| 2% | 24 | 0.99970 | 1.00000 | yes | 0.017 / 0.040 |
+| 5% | 24 | 1.00000 | 1.00000 | yes | 0.016 / 0.043 |
 
 Proposition 3 (greedy ≥ optimum − the largest NB) holds on every one of the 72 day-budget cells.
 
@@ -386,7 +386,12 @@ One trade per action, picked deterministically: the trade whose NB is closest to
 
 ## 7. What these results do and do not show
 
-- **They show** how the engine behaves on one development month with the pre-registered defaults. At 2%, the engine's mean daily penalty avoided minus risk-only's is +€22,858 [+€7,712, +€48,755] (CI above 0): this is the RH1 preview. The A4 preview (action by expected value vs the action of the most likely reason) gives −€1,101 [−€3,000, +€506] per day in net saving for the variant (CI includes 0), and the A5 preview (rank by NB instead of NB per hour) +€213 [−€236, +€802] (CI includes 0).
+- **They show** how the engine behaves on one development month with the pre-registered defaults:
+  - **Engine vs risk-only (RH1 preview).** At 2% the engine avoids more penalty than risk-only ranking: +€22,858 [+€7,712, +€48,755] per day (CI above 0; engine better on 21 of 24 days). It prevents fewer fails: 8.06 vs 19.05 per day, because its value per analyst hour grows with the notional, so it prioritises large-notional trades.
+  - **Engine vs expected-loss.** Expected-loss ranking (by EP, which also uses the notional) avoids a similar penalty (engine minus expected-loss +€2,382 [−€703, +€6,171], CI includes 0), but the engine's net saving is higher (+€12,271 [+€8,119, +€16,700] per day, CI above 0). On this month the engine's gain therefore comes mainly from cost awareness: it spends less on actions for the same penalty avoided. Removing the cost calculator (A3) is also the largest ablation: −€8,502 [−€13,558, −€4,514] per day in net saving.
+  - **Ablations A4 and A5 are inconclusive.** A4 (the action of the most likely reason, RH2 preview) −€1,101 [−€3,000, +€506] (CI includes 0); A5 (rank by NB, RH3 preview) +€213 [−€236, +€802] (CI includes 0), which points the other way (the NB ranking did better).
+  - **A1, A2 and A6 barely change the money** (daily net saving, variant minus engine: A1 +€13 [−€110, +€106]; A2 +€24 [€0, +€72]; A6 +€183 [−€385, +€895]). The evidence rules, the confidence scorer and the escalation rules are there for trust and safety, which the RH4 and RH5 previews check, not for savings. These results do not show that every component adds money.
+  - **Review mix.** 58.8% of the engine's reviews at 2% are escalations, above the pre-registered tuning cap of 30%, and 80.1% of its reviews are on trades that settle anyway. Both are targets of the tuning in the final.
 - **They do not show** that any hypothesis holds: s2_tune has 24 settlement days, the parameters are untuned defaults, and the tests are previews. The verdicts come once, on test, in the final.
 - Every money figure is a simulated expected value under the assumptions in `docs/stage2_assumptions.md`, which the engine and the simulator share; the final adds a misspecified mode in which only the simulator changes them.
 - The data are synthetic, so the absolute amounts are upper bounds and the conclusions rest on relative comparisons between methods. The engine cannot catch fails with no visible reason (the dataset's hard case H4).
