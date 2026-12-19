@@ -1,0 +1,22 @@
+| method | action | precision | recall | f1 | support | predicted |
+|---|---|---|---|---|---|---|
+| engine | no_action | 0.7210 | 0.5257 | 0.6080 | 2532 | 1846 |
+| engine | fix_ssi | 0.2312 | 0.3327 | 0.2728 | 517 | 744 |
+| engine | arrange_borrow | 0.4138 | 0.0484 | 0.0866 | 248 | 29 |
+| engine | chase_confirmation | 0.1974 | 0.4013 | 0.2646 | 152 | 309 |
+| engine | escalate | 0.0674 | 0.3061 | 0.1104 | 147 | 668 |
+| risk_only | no_action | 0.0000 | 0.0000 | 0.0000 | 2532 | 0 |
+| risk_only | fix_ssi | 0.2233 | 0.9188 | 0.3593 | 517 | 2127 |
+| risk_only | arrange_borrow | 0.2280 | 0.7097 | 0.3451 | 248 | 772 |
+| risk_only | chase_confirmation | 0.1604 | 0.6184 | 0.2547 | 152 | 586 |
+| risk_only | escalate | 0.1532 | 0.1156 | 0.1318 | 147 | 111 |
+| static | no_action | 0.8042 | 0.0454 | 0.0860 | 2532 | 143 |
+| static | fix_ssi | 0.2169 | 0.9807 | 0.3552 | 517 | 2338 |
+| static | arrange_borrow | 0.1965 | 0.6411 | 0.3009 | 248 | 809 |
+| static | chase_confirmation | 0.1722 | 0.3092 | 0.2212 | 152 | 273 |
+| static | escalate | 0.0606 | 0.0136 | 0.0222 | 147 | 33 |
+| multiclass_xgb | no_action | 0.7679 | 0.3436 | 0.4748 | 2532 | 1133 |
+| multiclass_xgb | fix_ssi | 0.2318 | 0.6770 | 0.3453 | 517 | 1510 |
+| multiclass_xgb | arrange_borrow | 0.2344 | 0.5000 | 0.3192 | 248 | 529 |
+| multiclass_xgb | chase_confirmation | 0.1946 | 0.3816 | 0.2578 | 152 | 298 |
+| multiclass_xgb | escalate | 0.1508 | 0.1293 | 0.1392 | 147 | 126 |

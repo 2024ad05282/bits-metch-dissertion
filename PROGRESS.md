@@ -181,7 +181,7 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 | 1 | Inputs, cost calculator, assumptions doc | [x] | [x] | [x] |
 | 2 | Pre-registration and evidence rules (07) | [x] | [x] | [x] |
 | 3 | Confidence, decision table, capacity, break-even: the engine | [x] | [x] | [x] |
-| 4 | Baselines, day simulator, metrics | [ ] | [ ] | [ ] |
+| 4 | Baselines, day simulator, metrics | [x] | [x] | [x] |
 | M5 | Preliminary results and the mid-term report | [ ] | [ ] | [ ] |
 
 ## Stage 2 log
@@ -240,3 +240,13 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
   `docs/stage2_decision_table.md` (with a Mermaid flowchart); drafted `docs/stage2_theory.md`
   (Propositions 1-3 with proofs and tests). Proposition 2 tests pass. Label firewall extended:
   label-free modules never import label code. D-060.
+- 2026-12-19 · Stage 2 Phase 4 done (code pinned at 91b0014): multi-class XGBoost baseline (5
+  classes, Stage 1's reason tuner, 20 Optuna trials on GPU, 89 min; best val_tune log loss 0.1651,
+  macro-F1 0.3059; 15 of 20 trials reached the 2,000-round cap of Stage 1's reason config),
+  baselines (risk-only, static rules, multi-class, expected-loss, random; seeded ones averaged
+  over 5 seeds), oracle ceiling, day simulator and metrics. `stage2-simulate` on s2_tune (24
+  days): all 11 sanity checks PASS. At 2% (simulated expected values, PRELIMINARY): daily penalty
+  avoided engine EUR 35,087 [18,706, 63,322], expected-loss 32,706, risk-only 12,230,
+  multi-class 10,464, static 2,201, random 433, oracle 66,824. Classification view on F (3,596
+  flagged trades): macro-F1 engine 0.2685, multi-class 0.3072, risk-only 0.2182, static 0.1971.
+  D-061.

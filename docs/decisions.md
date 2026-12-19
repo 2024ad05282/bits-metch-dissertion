@@ -1143,3 +1143,70 @@ spec asks for at the start (its section 2).
   excluding tier-1 trades with NB_escalate ≤ 0 from the queue; a joint milp over both tiers.
 - **Reason:** deterministic outputs (the spec asks that the same input always gives the same
   output) and the closest reading of the spec's text.
+
+### D-061 · 2026-12-19 · Stage 2 Phase 4 · Baselines, oracle, simulator and sanity checks
+- **Decision:**
+  - **Multi-class XGBoost** (baseline): five classes (no_action and the four acting actions),
+    labels from train only; a new `Preprocessor` fitted on train; Stage 1's reason tuner
+    (`tune_reason_xgb`: balanced sample weights, Optuna on the val_tune log loss of the natural
+    class mix, early stopping on val_tune) with `stage2.multiclass_xgb.optuna_trials` trials and
+    Stage 1's `reason.max_estimators` and `reason.early_stopping_rounds`. The saved model is
+    reused when its `config_hash` equals the current config hash (`--retrain` forces a new fit),
+    so a rerun of `stage2-baselines` or `stage2-midterm` does not retrain it.
+  - Full-mode fit: 15 of the 20 trials stopped at the 2,000-round cap (Stage 1's
+    `reason.max_estimators`); the cap was kept, so the baseline may be slightly under-fitted
+    (best val_tune log loss 0.1651). A larger cap would change a Stage 1 setting for a baseline.
+  - **Queues and actions** of the baselines are those of `stage2/baselines.py` (risk-only by
+    P(fail), static rules by priority then a seeded order, multi-class by 1 − P(no_action),
+    expected-loss by EP, random by a seeded order); static rules never queue a trade on which no
+    rule fires. Static rules and random run with the five tie-break seeds and are averaged day by
+    day before any statistic. Every method goes through the same greedy hours fill (one tier).
+  - **Classification view** (population F, no capacity step): static rules say no_action when
+    no rule fires; multi-class XGBoost takes the most likely of all five classes; the
+    reason-mapped methods (risk-only, expected-loss, random) never say no_action and share one
+    row.
+  - **Oracle** (a ceiling, uses labels): failing trades only, each with the action mapped from
+    its true reason, ranked by (E[a, r*] × L_{r*} − K_a) / hours_a, queued only when that value is
+    positive, then the same greedy fill.
+  - **Simulator:** a reviewed failing trade adds E[a, r*] expected fails prevented and
+    E[a, r*] × L_{r*} penalty avoided; every review costs its hours and K_a; net saving =
+    penalty avoided − action costs; a reviewed trade that settles is a wasted review. Money is
+    always the real cost model, also for ablation A3.
+  - **Count mode** (every review counts as one trade, k = ⌈b × n_day⌉, the first k of each
+    queue) is simulated for every method, not only the engine, so the secondary check compares
+    like with like.
+  - **Sanity checks** (any FAIL stops the command): the oracle's net saving ≥ every method's on
+    every day and budget; random below the engine and below risk-only in total net saving and
+    penalty avoided at every budget; hours used ≤ capacity on every day (every method, budget,
+    seed); every method sees the same days and budgets.
+- **Alternatives:** class weights tuned for the 5-class model; one random seed; the oracle
+  queuing every failing trade; the count check for the engine only.
+- **Reason:** reuse Stage 1's tested tuner; compare every method under identical days, budgets
+  and fill; make the oracle a true upper bound on net saving.
+
+### D-062 · 2026-12-19 · Stage 2 Phase M5 · Preliminary analyses and the mid-term report
+- **Decision:**
+  - The engine-vs-baseline differences are paired by day (engine − other), with a percentile
+    day-bootstrap 95% CI (B = `stage2.stats.bootstrap_B`) and an indicative two-sided Wilcoxon
+    signed-rank test (zero differences dropped), as in the pre-registered families.
+  - Cochran–Armitage trend test with scores 0, 1, 2 for low, medium, high confidence (levels
+    with no failed trade are left out); 2×2 tests are chi-square without continuity correction,
+    or Fisher's exact test when an expected count is below 5 (D-057).
+  - Worked trades: for each action, the trade whose NB is closest to that action's median NB
+    (no_action: the best NB over the four actions), ties by trade id.
+  - The mid-term report (`stage2/midterm.py`) reads the Stage 1 numbers from the frozen
+    full-mode tables in `reports/tables` in both modes (Stage 1 has no dev test results), and
+    the Stage 2 numbers from the current mode. It links the Stage 1 figures with relative paths
+    and never regenerates them. "Lift at top 1%" = top-1% precision ÷ the no-skill PR-AUC (the
+    fail rate of the scored trades). The test count in section 3.4 counts `def test_` functions
+    in `tests/`.
+  - References: only the dataset page, Reg (EU) 2017/389 and the five starting references of the
+    spec, each with no detail beyond the spec's and marked [verify]; the methods named in the
+    Stage 1 reports (which cite no reference) are listed for the student to cite.
+  - `pandoc` is not installed, so no `.docx` is exported (nothing is installed for it).
+  - `stage2-midterm` runs `stage2-check` first, then Phases 1–4 and M5; it never reruns
+    `stage2-prereg` (the pre-registration is fixed by its tag).
+- **Alternatives:** continuity-corrected chi-square; regenerating the Stage 1 figures; lift as
+  top-1% capture ÷ 1%.
+- **Reason:** the pre-registered test details, no invented references, and Stage 1 artifacts
+  left untouched.

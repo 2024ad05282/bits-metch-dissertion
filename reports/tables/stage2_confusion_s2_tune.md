@@ -1,0 +1,22 @@
+| true | no_action | fix_ssi | arrange_borrow | chase_confirmation | escalate | method |
+|---|---|---|---|---|---|---|
+| no_action | 1331 | 532 | 16 | 219 | 434 | engine |
+| fix_ssi | 254 | 172 | 0 | 7 | 84 | engine |
+| arrange_borrow | 145 | 8 | 12 | 5 | 78 | engine |
+| chase_confirmation | 55 | 9 | 0 | 61 | 27 | engine |
+| escalate | 61 | 23 | 1 | 17 | 45 | engine |
+| no_action | 0 | 1486 | 535 | 426 | 85 | risk_only |
+| fix_ssi | 0 | 475 | 19 | 23 | 0 | risk_only |
+| arrange_borrow | 0 | 55 | 176 | 13 | 4 | risk_only |
+| chase_confirmation | 0 | 38 | 15 | 94 | 5 | risk_only |
+| escalate | 0 | 73 | 27 | 30 | 17 | risk_only |
+| no_action | 115 | 1613 | 568 | 209 | 27 | static |
+| fix_ssi | 2 | 507 | 6 | 1 | 1 | static |
+| arrange_borrow | 2 | 82 | 159 | 2 | 3 | static |
+| chase_confirmation | 10 | 59 | 36 | 47 | 0 | static |
+| escalate | 14 | 77 | 40 | 14 | 2 | static |
+| no_action | 870 | 1030 | 350 | 192 | 90 | multiclass_xgb |
+| fix_ssi | 122 | 350 | 23 | 15 | 7 | multiclass_xgb |
+| arrange_borrow | 64 | 44 | 124 | 9 | 7 | multiclass_xgb |
+| chase_confirmation | 42 | 37 | 12 | 58 | 3 | multiclass_xgb |
+| escalate | 35 | 49 | 20 | 24 | 19 | multiclass_xgb |
