@@ -326,17 +326,138 @@ def stage2_engine(
         log.info("  %-22s %-20s %8d", code, action, n)
 
 
-def stage2_baselines(config: ConfigOpt = DEFAULT_CONFIG) -> None:
-    """Phase 4: train the multi-class XGBoost and build every baseline's decisions (s2_tune)."""
-    _init(config)
-    _not_ready("Phase 4")
+def stage2_baselines(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    deviation: DeviationOpt = None,
+    retrain: Annotated[
+        bool, typer.Option("--retrain", help="Retrain the multi-class XGBoost even if saved.")
+    ] = False,
+) -> None:
+    """Phase 4: train the multi-class XGBoost (train labels, tuned on val_tune) and build every
+    baseline's decisions on s2_tune."""
+    cfg = _init(config)
+    from settlefail.stage2 import baselines, cost, io, multiclass_xgb
+    from settlefail.stage2.runs import stage2_run
+    from settlefail.utils.io import ensure_dir, read_json, save_table, write_json
+
+    prereg = _require_prereg(cfg, deviation)
+    _preflight(cfg)
+    summary_path = multiclass_xgb.model_dir(cfg) / "summary.json"
+    with stage2_run(cfg, "stage2-baselines") as run:
+        reuse = (
+            not retrain
+            and summary_path.exists()
+            and read_json(summary_path).get("config_hash") == cfg.hash()
+        )
+        if reuse:
+            log.info("Reusing the saved multi-class XGBoost (same config hash).")
+        else:
+            res = multiclass_xgb.train(cfg)
+            summary = {**res["summary"], "config_hash": cfg.hash()}
+            write_json(summary, summary_path)
+            run.add_outputs(*save_table(res["trials"], "stage2_multiclass_xgb_trials",
+                                        cfg.tables_dir))  # fmt: skip
+        mc = multiclass_xgb.score(cfg, "s2_tune")
+        df = io.load_period(cfg, "s2_tune")
+        ep = cost.compute_frame(df, cost.CostParams.from_config(cfg)).ep
+        sel, days = baselines.run_baselines(df, cfg, ep, mc)
+        out = ensure_dir(io.out_dir(cfg) / "baselines")
+        sel_path, days_path = out / "selections_s2_tune.parquet", out / "days_s2_tune.csv"
+        sel.to_parquet(sel_path, index=False)
+        days.to_csv(days_path, index=False)
+        run.add_inputs(io.features_file(cfg, "train"), io.features_file(cfg, "val_tune"))
+        run.add_outputs(summary_path, multiclass_xgb.scores_path(cfg, "s2_tune"), sel_path,
+                        days_path)  # fmt: skip
+        mcs = read_json(summary_path)
+        run.log_metrics(
+            prereg_commit=prereg.get("tag"),
+            multiclass_reused=reuse,
+            multiclass_val_tune_log_loss=mcs["val_tune_log_loss"],
+            multiclass_val_tune_macro_f1=mcs["val_tune_macro_f1"],
+            methods=list(baselines.METHODS),
+            days_over_capacity=int((days["hours_used"] > days["capacity_h"] + 1e-6).sum()),
+        )
+    log.info("Wrote %s and %s", sel_path, days_path)
 
 
-def stage2_simulate(config: ConfigOpt = DEFAULT_CONFIG, period: PeriodOpt = "s2_tune") -> None:
-    """Phase 4: the day simulator for every method and budget."""
+def stage2_simulate(
+    config: ConfigOpt = DEFAULT_CONFIG, period: PeriodOpt = "s2_tune",
+    deviation: DeviationOpt = None,
+) -> None:  # fmt: skip
+    """Phase 4: the day simulator for every method and budget, the sanity checks and the
+    classification view (reads s2_tune labels)."""
     cfg = _init(config)
     _guard_period(cfg, period)
-    _not_ready("Phase 4")
+    import pandas as pd
+
+    from settlefail.stage2 import io, metrics, simulate
+    from settlefail.stage2.engine import engine_dir
+    from settlefail.utils.io import ensure_dir, save_table
+
+    prereg = _require_prereg(cfg, deviation)
+    dec_path = engine_dir(cfg) / f"decisions_{period}.parquet"
+    base_dir = io.out_dir(cfg) / "baselines"
+    for p in (dec_path, base_dir / f"selections_{period}.parquet"):
+        if not p.exists():
+            log.error("%s is missing: run stage2-engine and stage2-baselines first.", p)
+            raise typer.Exit(code=2)
+    _preflight(cfg)
+    from settlefail.stage2.runs import stage2_run
+
+    with stage2_run(cfg, "stage2-simulate") as run:
+        df = io.load_period(cfg, period)
+        labels = io.load_labels(cfg, period, df["trade_id"].to_numpy())
+        dec = pd.read_parquet(dec_path)
+        base = pd.read_parquet(base_dir / f"selections_{period}.parquet")
+        daily, oracle_days = simulate.run_all(df, labels, dec, base, cfg)
+        st = cfg["stage2"]["stats"]
+        summ = metrics.summary(daily, int(st["bootstrap_B"]), cfg.seed)
+        cap_days = {
+            "engine": pd.read_csv(engine_dir(cfg) / f"days_{period}.csv"),
+            "baselines": pd.read_csv(base_dir / f"days_{period}.csv"),
+            "oracle": oracle_days,
+        }
+        sanity = metrics.sanity_checks(daily, cap_days, cfg)
+        thr = io.flagged_threshold(cfg)["threshold"]
+        in_f = df[cfg["stage2"]["inputs"]["p_fail_column"]].to_numpy() >= thr
+        pred = {"engine": dec["action"].to_numpy()}
+        pred.update({m: base[f"class_{m}"].to_numpy() for m in
+                     ("risk_only", "static", "multiclass_xgb")})  # fmt: skip
+        cls, per_action, conf = metrics.classification_view(
+            pred, metrics.true_classes(labels, cfg), in_f
+        )
+        conf_long = pd.concat(
+            [c.rename_axis("true").reset_index().assign(method=m) for m, c in conf.items()],
+            ignore_index=True,
+        )
+        out = ensure_dir(io.out_dir(cfg) / "simulate")
+        daily_path = out / f"daily_{period}.parquet"
+        daily.to_parquet(daily_path, index=False)
+        oracle_days.to_csv(out / f"oracle_days_{period}.csv", index=False)
+        tables = []
+        for frame, name in (
+            (summ, f"stage2_sim_summary_{period}"),
+            (sanity, f"stage2_sanity_{period}"),
+            (cls, f"stage2_classification_{period}"),
+            (per_action, f"stage2_classification_per_action_{period}"),
+            (conf_long, f"stage2_confusion_{period}"),
+        ):
+            tables += save_table(frame, name, cfg.tables_dir)
+        run.add_inputs(dec_path, base_dir / f"selections_{period}.parquet")
+        run.add_outputs(daily_path, *tables)
+        fails = sanity[sanity["status"] == "FAIL"]
+        run.log_metrics(
+            prereg_commit=prereg.get("tag"),
+            period=period,
+            flagged_threshold=thr,
+            trades_in_F=int(in_f.sum()),
+            sanity_failed=len(fails),
+        )
+    for r in sanity.itertuples(index=False):
+        log.info("%-5s %s (budget %s): %s", r.status, r.check, r.budget, r.detail)
+    if not fails.empty:
+        log.error("%d sanity check(s) failed: investigate before reporting.", len(fails))
+        raise typer.Exit(code=1)
 
 
 def stage2_preliminary(config: ConfigOpt = DEFAULT_CONFIG) -> None:
