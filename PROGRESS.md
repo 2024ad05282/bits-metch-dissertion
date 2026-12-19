@@ -182,7 +182,7 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 | 2 | Pre-registration and evidence rules (07) | [x] | [x] | [x] |
 | 3 | Confidence, decision table, capacity, break-even: the engine | [x] | [x] | [x] |
 | 4 | Baselines, day simulator, metrics | [x] | [x] | [x] |
-| M5 | Preliminary results and the mid-term report | [ ] | [ ] | [ ] |
+| M5 | Preliminary results and the mid-term report | [x] | [x] | [x] |
 
 ## Stage 2 log
 
@@ -250,3 +250,10 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
   multi-class 10,464, static 2,201, random 433, oracle 66,824. Classification view on F (3,596
   flagged trades): macro-F1 engine 0.2685, multi-class 0.3072, risk-only 0.2182, static 0.1971.
   D-061.
+- 2026-12-19 · Stage 2 Phase M5 done (code pinned at 5bf574a): `stage2-preliminary` and
+  `midterm-report` in full mode. RH1 preview at 2%: engine − risk-only daily penalty avoided
+  +EUR 22,858 [+7,712, +48,755] (21 of 24 days better). Proposition 3 holds on all 72 day-budget
+  cells (greedy ÷ optimal ≥ 0.99886). Reports `reports/stage2_preliminary.md` and
+  `reports/midterm_report.md` (draft; no pandoc, so no .docx). `stage2-midterm --dev` ran all 8
+  steps from a clean tree. D-062. **Waiting at checkpoint 4** (the student reviews the draft;
+  tag `stage2-midterm` after the OK).
