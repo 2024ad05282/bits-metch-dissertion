@@ -116,7 +116,8 @@ def test_rule_needs_one_mode_and_a_known_cause(cfg2):
 
 def test_the_pre_registered_files_parse(cfg2):
     ev = R.evidence_rules(cfg2)
-    assert len(ev) == 13 and len({r.id for r in ev}) == 13
+    assert len(ev) == 12 and len({r.id for r in ev}) == 12
+    assert "UNM_NO_CONFIRM" not in {r.id for r in ev}  # removed at checkpoint 2 (D-057)
     assert {r.cause for r in ev} == set(cfg2["targets"]["reason_classes"])
     keep = R.keep_criteria(cfg2)
     assert keep == {"min_fired_fails": 300, "min_precision_lower": 0.5, "min_lift_lower": 1.5}

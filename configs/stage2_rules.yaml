@@ -2,6 +2,9 @@
 # (docs/STAGE2_MIDTERM_SPEC.md, section 4). The thresholds come from general settlement-operations
 # practice, not from the data or the generator. The student confirms or edits them at checkpoint 2,
 # before any validation run; after the stage2-prereg tag, any change is a deviation (spec rule 5).
+# Checkpoint 2 (2026-12-19, D-057): the spec's draft rule UNM_NO_CONFIRM (hours_to_confirmation
+# isnull -> unmatched) was removed before any validation: its condition "keep only if the Stage 1
+# audit shows that a null means this" is not met (reports/tables/audit_missing_vs_fail.csv).
 keep_criteria:                    # pre-registered; applied on train
   min_fired_fails: 300
   min_precision_lower: 0.50       # Wilson 95% lower bound of cause precision
@@ -27,10 +30,6 @@ rules:
     cause: unmatched
     all: [{col: hours_to_confirmation, op: ">", value: 24}]
     rationale: "No counterparty confirmation within a day of execution."
-  - id: UNM_NO_CONFIRM
-    cause: unmatched
-    all: [{col: hours_to_confirmation, op: isnull}]
-    rationale: "No confirmation by the cut-off. Keep only if the Stage 1 audit shows that a null means this."
   - id: UNM_AMENDMENTS
     cause: unmatched
     all: [{col: amendment_count, op: ">=", value: 2}]

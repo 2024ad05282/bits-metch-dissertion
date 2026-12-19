@@ -208,7 +208,10 @@ def load_labels(cfg: Config, period: str, trade_ids: np.ndarray | None = None) -
     if trade_ids is None:
         trade_ids = load_period(cfg, period)["trade_id"].to_numpy()
     if period in CONTRACT_PERIODS:
-        lab = pd.read_parquet(labels_file(cfg, split))
+        # only this period's rows are read: the labels of the other val_cal month (s2_holdout)
+        # and of test are never materialised (checkpoint 2, D-058)
+        wanted = np.asarray(trade_ids).tolist()
+        lab = pd.read_parquet(labels_file(cfg, split), filters=[("trade_id", "in", wanted)])
     else:
         lab = pd.read_parquet(features_file(cfg, split), columns=["trade_id", *LABEL_COLUMNS])
     lab = lab.set_index("trade_id")
@@ -338,7 +341,7 @@ def _row(check: str, split: str, ok: bool | None, value, expected="", detail="")
     }
 
 
-def stage1_state(cfg: Config) -> list[dict]:
+def stage1_state(cfg: Config, structural_labels: bool = True) -> list[dict]:
     """Checkpoint 1 conditions: clean tree, tags, lock, contract files, contract schema."""
     from settlefail.evaluation import stage2 as contract
 
@@ -379,6 +382,11 @@ def stage1_state(cfg: Config) -> list[dict]:
             "from now on the checksums in stage1_inputs.json are the reference",
         )
     )
+    if not structural_labels:  # validate_contract opens every label file (D-058)
+        rows.append(_row("contract schema (Stage 1 validate_contract)", "", None, "skipped", "",
+                         "after stage2-prereg: the label files are not opened again; the "
+                         "checksums in stage1_inputs.json show the files are the validated ones"))  # fmt: skip
+        return rows
     full = cfg if cfg.mode == "full" else _with_outputs(cfg, "outputs")
     problems = contract.validate_contract(full)
     rows.append(_row("contract schema (Stage 1 validate_contract)", "", not problems,
@@ -541,12 +549,16 @@ def shift_rates(cfg: Config) -> list[dict]:
     ]  # fmt: skip
 
 
-def input_check(cfg: Config) -> tuple[pd.DataFrame, dict]:
-    """Every Phase 0 check as one table, plus the s2_tune profile and the flagged threshold."""
-    rows = stage1_state(cfg)
+def input_check(cfg: Config, structural_labels: bool = True) -> tuple[pd.DataFrame, dict]:
+    """Every Phase 0 check as one table, plus the s2_tune profile and the flagged threshold.
+
+    ``structural_labels=False`` (every run after the ``stage2-prereg`` tag) skips the checks that
+    open the val_cal and test label files (D-058); the checksums still cover those files."""
+    rows = stage1_state(cfg, structural_labels)
     if all(r["status"] != "FAIL" for r in rows if r["check"] == "contract files exist"):
         rows += check_scores(cfg)
-        rows += check_labels(cfg)
+        if structural_labels:
+            rows += check_labels(cfg)
         rows += shift_rates(cfg)
     prof = period_profile(cfg, "s2_tune")
     rows.append(_row("rows / settlement days", "s2_tune", None, f"{prof['rows']} / {prof['days']}"))

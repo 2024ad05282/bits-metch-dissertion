@@ -1046,3 +1046,50 @@ spec asks for at the start (its section 2).
   would block the next one).
 - **Reason:** spec rule 11: in Stage 1 most manifests could not pin the code (VERIFICATION.md,
   deviation 13).
+
+### D-057 · 2026-12-19 · Stage 2 Phase 2 · Checkpoint 2: the pre-registration as approved
+- **Decision (student, at checkpoint 2):** the draft is approved with these decisions, before any
+  label-based Stage 2 run:
+  1. **UNM_NO_CONFIRM is removed** from `configs/stage2_rules.yaml`. The spec's own condition for
+     it ("keep only if the Stage 1 audit shows that a null means this") is not met: on train, the
+     fail rate is 2.82% with a null `hours_to_confirmation` and 2.80% without (difference +0.0002
+     [−0.0014, +0.0019], p = 0.77; `reports/tables/audit_missing_vs_fail.csv`). 12 rules remain.
+  2. **The static-rules baseline keeps its `hours_to_confirmation isnull` condition** exactly as
+     in the spec, so the baseline is the one the spec defines.
+  3. **Ablation A4:** decision rules 2 and 6 both use the action mapped from the most likely
+     reason and that action's NB (rule 2: `no_action` when that NB ≤ 0; rule 6: that action,
+     ranked by its V); the money calculation and the escalation rules 1, 3, 4 and 5 stay as in
+     the full engine.
+  4. **Test details:** two-sided tests, with the direction checked by the sign of the mean daily
+     difference; Fisher's exact test when an expected count is below 5; RH6 is supported only if
+     all eight scenarios pass after Holm.
+  5. **Keep criteria unchanged.** The pre-registration notes that, with cause base shares of
+     18.9–29.8% among train fails, a precision lower bound ≥ 0.5 already implies a lift ≥ 1.68,
+     so the lift criterion cannot bind on its own on this data.
+  6. Everything else as shown: the other 12 rules, the assumptions, the confidence and
+     escalation settings, the tuning grid, RH1–RH6 and the test families.
+- **Alternatives:** keep UNM_NO_CONFIRM and let the keep criteria decide; remove the `isnull`
+  condition from the static baseline too; one-sided tests.
+- **Reason:** removing a rule whose stated condition is already known to fail is cleaner than
+  validating it; leaving the baseline as specified avoids tuning a comparator; the other details
+  were the gaps in the spec that the student filled at the checkpoint.
+
+### D-058 · 2026-12-19 · Stage 2 Phase 2 · Label hygiene from the pre-registration on
+- **Decision:**
+  - The months 22–23 fail rate in D-055 (5.64%) was **read from Stage 1's published table**
+    `reports/tables/final_test_by_month.csv` (rows and fails of the "all trades" block), not
+    computed from the test labels, so it is not a deviation.
+  - Test labels were opened in Stage 2 only by the Phase 0 structural check
+    (`io.check_label_files`, counts only, and Stage 1's `validate_contract`), in the three
+    `stage2-check` runs of 2026-12-18 (dev twice, full once).
+  - Before this entry, `load_labels("s2_tune")` read the whole `labels_val_cal.parquet` into
+    memory and then kept the month-19 rows, so the month-20 (`s2_holdout`) labels were loaded
+    but never used, counted or reported (in `stage2-check` and the real-data unit test). From now
+    on `load_labels` reads only the requested period's rows (a parquet filter on `trade_id`),
+    so no `s2_holdout` or test label is materialised.
+  - From the `stage2-prereg` tag on, `stage2-check` skips every check that opens a label file
+    (the Phase 0 exception is used once); `verify_stage1_inputs` still hashes the bytes of all
+    contract files, which reads no label value.
+- **Alternatives:** keep reading the whole val_cal label file and filter in memory.
+- **Reason:** the student's instruction at checkpoint 2: read no `s2_holdout` or test labels
+  from now on.

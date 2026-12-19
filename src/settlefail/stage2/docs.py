@@ -215,9 +215,10 @@ ABLATIONS = [
     ("A2", "no confidence scorer", "every trade is medium; decision rule 3 off"),
     ("A3", "no cost calculator", "every loss set to 1 and every action cost to 0, so values and "
      "ranking ignore money (the simulator still counts real money)"),
-    ("A4", "the action of the most likely reason", "rules 2 and 6 use the action mapped from the "
-     "most likely reason (its NB for the 'not worth it' check, its V for the ranking) instead of "
-     "the highest NB over the four actions"),
+    ("A4", "the action of the most likely reason", "decision rules 2 and 6 both use the action "
+     "mapped from the most likely reason and that action's NB (rule 2: no_action if that NB ≤ 0; "
+     "rule 6: that action, ranked by its V) instead of the highest NB over the four actions; the "
+     "money calculation and the escalation rules 1, 3, 4 and 5 stay as in the full engine"),
     ("A5", "rank by NB", "within the hours budget, rank by NB instead of NB per hour (tiers kept)"),
     ("A6", "no escalation rules", "decision rules 1, 3, 4 and 5 off (rule 6 may still choose "
      "escalate by value)"),
@@ -266,6 +267,7 @@ def render_preregistration(cfg: Config, check: pd.DataFrame, extra: dict, status
         "test result has been seen. In the mid-term scope the hypotheses get previews on "
         "`s2_tune` only, never verdicts; they are tested once on test in the final.",
         "",
+        *(_checkpoint_section(extra) if extra.get("approved") else []),
         "## 1. Evidence rules (component 1)",
         "",
         "Written from general settlement-operations practice (never from the generator or the "
@@ -281,6 +283,13 @@ def render_preregistration(cfg: Config, check: pd.DataFrame, extra: dict, status
         f"- Wilson 95% lower bound of cause precision ≥ {keep['min_precision_lower']:g};",
         f"- that lower bound ÷ the cause's base share among train fails ≥ "
         f"{keep['min_lift_lower']:g}.",
+        "",
+        f"Note: on this data the cause base shares among train fails are "
+        f"{extra['base_share_min']:.1%}–{extra['base_share_max']:.1%} (Stage 1's "
+        f"`reports/tables/split_summary.csv`), so a precision lower bound ≥ "
+        f"{keep['min_precision_lower']:g} already implies a lift of at least "
+        f"{keep['min_precision_lower'] / extra['base_share_max']:.2f}: the lift criterion "
+        f"cannot bind on its own here. It is kept unchanged (checkpoint 2).",
         "",
         "Validation also reports support, fail rate when the rule fires vs not and its lift, cause "
         "coverage, and a chi-square test of rule firing × fail reason among failed train trades "
@@ -380,6 +389,31 @@ def render_preregistration(cfg: Config, check: pd.DataFrame, extra: dict, status
         "",
     ]
     return "\n".join(lines)
+
+
+def _checkpoint_section(extra: dict) -> list[str]:
+    a = extra["audit_null"]
+    return [
+        f"## 0. Decisions at checkpoint 2 ({extra['approved']})",
+        "",
+        "The student approved the draft with these decisions (also in `docs/decisions.md`, D-057):",
+        "",
+        '1. **UNM_NO_CONFIRM removed** before any validation. Its own rationale said "keep only '
+        'if the Stage 1 audit shows that a null means this"; the audit does not: train fail rate '
+        f"{a['fail_rate_null']:.2%} with a null `hours_to_confirmation` vs "
+        f"{a['fail_rate_not_null']:.2%} without (difference {a['difference']:+.4f} "
+        f"[{a['diff_lo']:+.4f}, {a['diff_hi']:+.4f}], p = {a['p']:.2f}; "
+        "`reports/tables/audit_missing_vs_fail.csv`). The static-rules baseline keeps its "
+        "`hours_to_confirmation isnull` condition exactly as in the spec.",
+        "2. **Ablation A4** as defined in section 7.",
+        "3. **Test details:** two-sided tests, with the direction checked by the mean daily "
+        "difference; Fisher's exact test when an expected count is below 5; RH6 supported only if "
+        "all eight scenarios pass after Holm.",
+        "4. **Keep criteria unchanged**, with the note in section 1.",
+        "5. Everything else as shown in the draft: the other 12 rules, the assumptions, the "
+        "confidence and escalation settings, the tuning grid, RH1–RH6 and the test families.",
+        "",
+    ]
 
 
 def write_preregistration(cfg: Config, check, extra: dict, draft: bool) -> Path:

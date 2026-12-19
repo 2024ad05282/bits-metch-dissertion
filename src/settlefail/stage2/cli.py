@@ -63,10 +63,11 @@ def stage2_check(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Phase 0: Stage 1 state, contract validation for Stage 2, stage1_inputs.json."""
     cfg = _init(config)
     from settlefail.stage2 import io
-    from settlefail.stage2.runs import stage2_run
+    from settlefail.stage2.runs import prereg_status, stage2_run
     from settlefail.utils.io import save_table, write_json
 
-    table, extra = io.input_check(cfg)
+    structural = prereg_status(cfg)["tag"] is None  # the Phase 0 exception is used once (D-058)
+    table, extra = io.input_check(cfg, structural_labels=structural)
     failed = table[table["status"] == "FAIL"]
     for r in table.itertuples(index=False):
         log.info("%-5s %-50s %-8s %s", r.status, r.check, r.split, r.value)
@@ -139,6 +140,23 @@ def stage2_docs(config: ConfigOpt = DEFAULT_CONFIG) -> None:
         _docs(cfg, run)
 
 
+def _prereg_facts(cfg: Config) -> dict:
+    """Published Stage 1 facts quoted by the pre-registration (read from Stage 1 tables)."""
+    import pandas as pd
+
+    t = cfg.root / "reports" / "tables"
+    split = pd.read_csv(t / "split_summary.csv").set_index("split")
+    shares = [float(split.loc["train", f"share_{r}"]) for r in cfg["targets"]["reason_classes"]]
+    audit = pd.read_csv(t / "audit_missing_vs_fail.csv").set_index("feature")
+    row = audit.loc["hours_to_confirmation"]
+    keys = ("fail_rate_null", "fail_rate_not_null", "difference", "diff_lo", "diff_hi", "p")
+    return {
+        "base_share_min": min(shares),
+        "base_share_max": max(shares),
+        "audit_null": {k: float(row[k]) for k in keys},
+    }
+
+
 def stage2_prereg(
     config: ConfigOpt = DEFAULT_CONFIG,
     draft: Annotated[
@@ -168,7 +186,12 @@ def stage2_prereg(
         extra = {
             "high_value_limit": io.high_value_limit(cfg),
             "flagged_threshold": io.flagged_threshold(cfg)["threshold"],
+            **_prereg_facts(cfg),
         }
+        if not draft:
+            from datetime import date
+
+            extra["approved"] = date.today().isoformat()
         tables = save_table(check, "stage2_rules_data_check", cfg.tables_dir)
         path = docs.write_preregistration(cfg, check, extra, draft=draft)
         run.add_inputs(io.features_file(cfg, "train"), cfg.root / cfg["stage2"]["rules_file"])
