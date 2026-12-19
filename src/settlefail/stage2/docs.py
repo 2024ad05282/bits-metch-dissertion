@@ -451,11 +451,11 @@ def decision_table_path(cfg: Config) -> Path:
     return cfg.outputs_dir / "stage2" / "stage2_decision_table.md"
 
 
-def render_decision_table(cfg: Config, hv_limit: float) -> str:
+def decision_table_frame(cfg: Config, hv_limit: float) -> pd.DataFrame:
+    """The decision table (#, condition, decision, reason code) with the config values filled in."""
     from settlefail.stage2.decision import DECISION_TABLE
 
-    s = s2(cfg)
-    e, c = s["escalation"], s["confidence"]
+    e = s2(cfg)["escalation"]
     vals = {
         "hv_limit": f"EUR {hv_limit:,.0f}, the q{e['high_value_notional_quantile']:g} of train "
         "notional",
@@ -463,14 +463,19 @@ def render_decision_table(cfg: Config, hv_limit: float) -> str:
         "unexplained_min_p_fail": f"{e['unexplained_min_p_fail']:g}",
         "cold_start_enabled": str(bool(e["cold_start_enabled"])).lower(),
     }
-    table = pd.DataFrame(
+    return pd.DataFrame(
         [
             {"#": n, "condition": cond.format(**vals), "decision": d, "reason code": code}
             for n, cond, d, code in DECISION_TABLE
         ]
     )
+
+
+def confidence_frame(cfg: Config) -> pd.DataFrame:
+    """The confidence points and levels of component 2, from the config."""
+    c = s2(cfg)["confidence"]
     pts = c["points"]
-    conf = pd.DataFrame(
+    return pd.DataFrame(
         [
             {"part": "rule support agree / conflict / none",
              "points": f"{pts['rule_agree']:+g} / {pts['rule_conflict']:+g} / 0"},
@@ -482,6 +487,17 @@ def render_decision_table(cfg: Config, hv_limit: float) -> str:
              f"{c['medium_min_score']}, otherwise low"},
         ]
     )  # fmt: skip
+
+
+def render_decision_table(cfg: Config, hv_limit: float) -> str:
+    s = s2(cfg)
+    e = s["escalation"]
+    vals = {
+        "high_value_min_p_fail": f"{e['high_value_min_p_fail']:g}",
+        "unexplained_min_p_fail": f"{e['unexplained_min_p_fail']:g}",
+    }
+    table = decision_table_frame(cfg, hv_limit)
+    conf = confidence_frame(cfg)
     cap = s["capacity"]
     lines = [
         "# Stage 2 decision table",

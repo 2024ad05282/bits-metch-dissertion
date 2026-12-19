@@ -460,25 +460,81 @@ def stage2_simulate(
         raise typer.Exit(code=1)
 
 
-def stage2_preliminary(config: ConfigOpt = DEFAULT_CONFIG) -> None:
-    """Phase M5: preliminary analyses -> reports/stage2_preliminary.md."""
-    _init(config)
-    _not_ready("Phase M5")
+def stage2_preliminary(config: ConfigOpt = DEFAULT_CONFIG, deviation: DeviationOpt = None) -> None:
+    """Phase M5: the preliminary analyses on s2_tune -> reports/stage2_preliminary.md."""
+    cfg = _init(config)
+    from settlefail.stage2 import experiments, report
+    from settlefail.stage2.runs import stage2_run
+    from settlefail.utils.io import ensure_dir, save_table, write_json
+
+    prereg = _require_prereg(cfg, deviation)
+    _preflight(cfg)
+    with stage2_run(cfg, "stage2-preliminary") as run:
+        res = experiments.run_preliminary(cfg)
+        out = ensure_dir(experiments.prelim_dir(cfg))
+        write_json(res["facts"], out / "results.json")
+        res["ablation_daily"].to_parquet(out / "ablation_daily_s2_tune.parquet", index=False)
+        saved = []
+        for key in ("diffs", "calibration", "ablation", "confidence", "rule_support",
+                    "escalation", "exact_greedy", "tier1"):  # fmt: skip
+            saved += save_table(res[key], f"stage2_prelim_{key}", cfg.tables_dir)
+        path, figs = report.build_preliminary(cfg)
+        run.add_outputs(out / "results.json", path, *saved, *figs)
+        ex = res["facts"]["exact_vs_greedy"]
+        run.log_metrics(
+            prereg_commit=prereg.get("tag"),
+            prop3_all_ok=ex["prop3_all_ok"],
+            exact_ge_greedy_all=ex["exact_ge_greedy_all"],
+            needs_review=res["facts"]["needs_review"],
+        )
+    if not ex["prop3_all_ok"] or not ex["exact_ge_greedy_all"]:
+        log.error("The exact-vs-greedy check failed on some day: a bug to investigate.")
+        raise typer.Exit(code=1)
+    log.info("Wrote %s", path)
 
 
 def midterm_report(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Phase M5: reports/midterm_report.md from artifacts (and .docx if pandoc is installed)."""
-    _init(config)
-    _not_ready("Phase M5")
+    cfg = _init(config)
+    from settlefail.stage2 import midterm
+    from settlefail.stage2.runs import stage2_run
+
+    _preflight(cfg)
+    with stage2_run(cfg, "midterm-report") as run:
+        try:
+            path, docx, inputs = midterm.build_midterm(cfg)
+        except FileNotFoundError as exc:
+            log.error("%s", exc)
+            raise typer.Exit(code=2) from exc
+        run.add_inputs(*inputs)
+        run.add_outputs(path, *([docx] if docx else []))
+        run.log_metrics(docx=bool(docx))
+    log.info("Wrote %s%s", path, f" and {docx}" if docx else " (no pandoc: no .docx)")
 
 
 def stage2_midterm(
     config: ConfigOpt = DEFAULT_CONFIG,
     dev: Annotated[bool, typer.Option("--dev", help="Use configs/dev.yaml.")] = False,
+    deviation: DeviationOpt = None,
 ) -> None:
-    """Phases 1-4 and M5 in order."""
-    _init("configs/dev.yaml" if dev else config)
-    _not_ready("Phase M5")
+    """Phases 1-4 and M5 in order: stage2-check, stage2-docs, stage2-rules, stage2-engine,
+    stage2-baselines, stage2-simulate, stage2-preliminary and midterm-report (the
+    pre-registration itself is fixed by its tag and is not rerun)."""
+    path = "configs/dev.yaml" if dev else config
+    steps = (
+        ("stage2-check", lambda: stage2_check(path)),
+        ("stage2-docs", lambda: stage2_docs(path)),
+        ("stage2-rules", lambda: stage2_rules(path, deviation)),
+        ("stage2-engine", lambda: stage2_engine(path, "s2_tune", "full")),
+        ("stage2-baselines", lambda: stage2_baselines(path, deviation, False)),
+        ("stage2-simulate", lambda: stage2_simulate(path, "s2_tune", deviation)),
+        ("stage2-preliminary", lambda: stage2_preliminary(path, deviation)),
+        ("midterm-report", lambda: midterm_report(path)),
+    )
+    for i, (name, step) in enumerate(steps, 1):
+        log.info("stage2-midterm step %d/%d: %s", i, len(steps), name)
+        step()
+    log.info("stage2-midterm finished: %d steps.", len(steps))
 
 
 COMMANDS = {

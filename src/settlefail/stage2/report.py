@@ -371,3 +371,766 @@ def build_evidence_report(cfg: Config) -> Path:
     path = cfg.reports_dir / "07_evidence_rules.md"
     write_text(path, text)
     return path
+
+
+# --------------------------------------------------------------------------------------
+# Phase M5: figures
+# --------------------------------------------------------------------------------------
+METHOD_LABELS = {
+    "engine": "Engine",
+    "risk_only": "Risk-only",
+    "static": "Static rules",
+    "multiclass_xgb": "Multi-class XGBoost",
+    "expected_loss": "Expected-loss",
+    "random": "Random (floor)",
+    "oracle": "Oracle (ceiling)",
+}
+METHOD_ORDER = tuple(METHOD_LABELS)
+PRELIM_TABLES = (
+    "stage2_prelim_diffs",
+    "stage2_prelim_calibration",
+    "stage2_prelim_ablation",
+    "stage2_prelim_confidence",
+    "stage2_prelim_rule_support",
+    "stage2_prelim_escalation",
+    "stage2_prelim_exact_greedy",
+    "stage2_prelim_tier1",
+)
+
+
+def method_colors() -> dict[str, str]:
+    from settlefail.eda.plots import NO_SKILL_GREY, PALETTE
+
+    return {
+        "engine": PALETTE[0],
+        "risk_only": PALETTE[1],
+        "static": PALETTE[2],
+        "multiclass_xgb": PALETTE[3],
+        "expected_loss": PALETTE[4],
+        "random": NO_SKILL_GREY,
+        "oracle": PALETTE[6],
+    }
+
+
+def _eur_axis(ax, axis: str = "x") -> None:
+    from matplotlib.ticker import FuncFormatter
+
+    fmt = FuncFormatter(lambda v, _: f"{v / 1000:,.0f}k" if abs(v) >= 1000 else f"{v:,.0f}")
+    (ax.xaxis if axis == "x" else ax.yaxis).set_major_formatter(fmt)
+
+
+def fig_daily_box(cfg, daily: pd.DataFrame, budget: float) -> list:
+    from settlefail.eda.plots import INK, new_figure
+    from settlefail.stage2.metrics import seed_mean
+    from settlefail.utils.io import save_figure
+
+    dm = seed_mean(daily[(daily["mode"] == "hours") & (daily["budget"] == budget)])
+    methods = [m for m in METHOD_ORDER if m in set(dm["method"])]
+    data = [dm[dm["method"] == m].sort_values("day")["penalty_avoided"].to_numpy() for m in methods]
+    fig, ax = new_figure(7.0, 0.42 * len(methods) + 1.3)
+    bp = ax.boxplot(data, orientation="horizontal", patch_artist=True, widths=0.5,
+                    medianprops={"color": INK, "linewidth": 1.2},
+                    whiskerprops={"color": INK, "linewidth": 0.8},
+                    capprops={"color": INK, "linewidth": 0.8},
+                    flierprops={"marker": "o", "markersize": 3, "markerfacecolor": INK,
+                                "markeredgecolor": "white"})  # fmt: skip
+    colors = method_colors()
+    for patch, m in zip(bp["boxes"], methods, strict=True):
+        patch.set_facecolor(colors[m])
+        patch.set_alpha(0.85)
+        patch.set_edgecolor("white")
+    ax.set_yticks(range(1, len(methods) + 1), [METHOD_LABELS[m] for m in methods])
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    _eur_axis(ax)
+    ax.set_xlabel(f"daily penalty avoided (EUR, simulated expected value), {budget:.0%} budget")
+    ax.set_title(f"{PRELIMINARY}: one box per method, {len(data[0])} settlement days",
+                 fontsize=8)  # fmt: skip
+    return list(save_figure(fig, f"stage2_daily_pa_box_{budget * 100:g}pct", cfg.figures_dir))
+
+
+def fig_pa_vs_budget(cfg, summ: pd.DataFrame) -> list:
+    from settlefail.eda.plots import INK_2, new_figure
+    from settlefail.utils.io import save_figure
+
+    s = summ[summ["mode"] == "hours"]
+    colors = method_colors()
+    fig, ax = new_figure(7.0, 4.2)
+    budgets = sorted(s["budget"].unique())
+    x = np.arange(len(budgets))
+    methods = [m for m in METHOD_ORDER if m in set(s["method"])]
+    offsets = np.linspace(-0.18, 0.18, len(methods))
+    for off, m in zip(offsets, methods, strict=True):
+        r = s[s["method"] == m].sort_values("budget")
+        y = r["daily_penalty_avoided"].to_numpy()
+        err = np.vstack([y - r["daily_penalty_avoided_lo"], r["daily_penalty_avoided_hi"] - y])
+        ax.errorbar(x + off, y, yerr=np.clip(err, 0, None), color=colors[m], marker="o",
+                    markersize=5, markeredgecolor="white", capsize=2, elinewidth=0.8,
+                    linewidth=2, label=METHOD_LABELS[m])  # fmt: skip
+    ax.set_xticks(x, [f"{b:.0%}" for b in budgets])
+    ax.set_xlabel("daily review budget (share of the day's trades, in analyst hours)")
+    ax.set_ylabel("daily penalty avoided (EUR, mean, 95% CI)")
+    _eur_axis(ax, "y")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.0, 1.0), fontsize=7)
+    ax.set_title(f"{PRELIMINARY}: simulated expected values", fontsize=8, color=INK_2)
+    return list(save_figure(fig, "stage2_pa_vs_budget", cfg.figures_dir))
+
+
+def fig_accuracy(cfg, conf: pd.DataFrame, rule: pd.DataFrame) -> list:
+    from settlefail.eda.plots import PALETTE, new_figure
+    from settlefail.utils.io import save_figure
+
+    fig, axes = new_figure(7.0, 3.2, ncols=2, sharey=True)
+    for ax, t, title in ((axes[0], conf, "by confidence level"),
+                         (axes[1], rule, "by rule support")):  # fmt: skip
+        x = np.arange(len(t))
+        y = t["accuracy"].to_numpy(dtype=float)
+        err = np.vstack([y - t["lo"], t["hi"] - y]).astype(float)
+        ax.bar(x, y, width=0.55, color=PALETTE[0], edgecolor="white")
+        ax.errorbar(x, y, yerr=np.nan_to_num(np.clip(err, 0, None)), fmt="none", ecolor="#191919",
+                    elinewidth=0.8, capsize=2)  # fmt: skip
+        ax.set_xticks(x, [f"{g}\n(n = {n:,})" for g, n in zip(t["group"], t["failed_trades"],
+                                                               strict=True)])  # fmt: skip
+        ax.set_title(title, fontsize=9)
+        ax.set_ylim(0, 1)
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel(
+        "reason accuracy on failed trades\n(top reason = true reason, Wilson 95% CI)"
+    )
+    fig.suptitle(PRELIMINARY, fontsize=8, x=0.01, ha="left")
+    return list(save_figure(fig, "stage2_accuracy_confidence_rules", cfg.figures_dir))
+
+
+def fig_ablation(cfg, abl: pd.DataFrame, budget: float) -> list:
+    from settlefail.eda.plots import PALETTE, hbar_ci, new_figure, reference_line
+    from settlefail.stage2.docs import ABLATIONS
+    from settlefail.utils.io import save_figure
+
+    t = abl[abl["budget"] == budget].reset_index(drop=True)
+    names = {a: f"{a} {n}" for a, n, _ in ABLATIONS}
+    fig, ax = new_figure(7.0, 0.45 * len(t) + 1.4)
+    hbar_ci(ax, [names[v] for v in t["variant"]], t["net_saving_diff"], t["net_saving_lo"],
+            t["net_saving_hi"], color=PALETTE[0])  # fmt: skip
+    reference_line(ax, 0.0, "full engine")
+    _eur_axis(ax)
+    ax.set_xlabel(f"daily net saving minus the full engine's (EUR, mean, day-bootstrap 95% CI), "
+                  f"{budget:.0%} budget")  # fmt: skip
+    ax.set_title(PRELIMINARY, fontsize=8)
+    return list(save_figure(fig, f"stage2_ablation_{budget * 100:g}pct", cfg.figures_dir))
+
+
+def _flow_box(ax, xy, text, fc, w=2.6, h=0.62, fs=7.5):
+    from matplotlib.patches import FancyBboxPatch
+
+    x, y = xy
+    ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h, boxstyle="round,pad=0.02,rounding_size=0.08",
+                                fc=fc, ec="#c2c2c2", lw=0.8))  # fmt: skip
+    ax.text(x, y, text, ha="center", va="center", fontsize=fs, color="#191919", wrap=True)
+
+
+def _arrow(ax, a, b, label=""):
+    ax.annotate("", xy=b, xytext=a, arrowprops={"arrowstyle": "-|>", "color": "#666666",
+                                                "lw": 0.9, "shrinkA": 0, "shrinkB": 0})  # fmt: skip
+    if label:
+        ax.text((a[0] + b[0]) / 2 + 0.06, (a[1] + b[1]) / 2, label, fontsize=6.5, color="#666666",
+                va="center")  # fmt: skip
+
+
+def fig_flowcharts(cfg) -> list:
+    """The engine flowchart and the decision-table flowchart (Mermaid versions are in the
+    markdown)."""
+    import matplotlib.pyplot as plt
+
+    from settlefail.eda.plots import NEUTRAL, apply_style
+    from settlefail.utils.io import save_figure
+
+    apply_style()
+    out = []
+    # engine flowchart
+    fig, ax = plt.subplots(figsize=(7.0, 5.6))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 8)
+    ax.axis("off")
+    blue = "#cce3fd"
+    _flow_box(ax, (5, 7.4), "Stage 1 contract (frozen): P(fail), P(reason | fail), SHAP top 3,\n"
+              "cold start, notional, asset class + the 20 features", NEUTRAL, w=7.2)  # fmt: skip
+    _flow_box(ax, (1.8, 5.9), "1. Evidence rules\n(kept on train, Wilson CI)", blue)
+    _flow_box(ax, (5.0, 5.9), "2. Confidence scorer\n(rules + SHAP + margin)", blue)
+    _flow_box(ax, (8.2, 5.9), "3. Cost calculator\nEP, NB and V per action", blue)
+    _flow_box(ax, (5.0, 4.3), "4. Decision table (first match wins)\nfix_ssi · arrange_borrow · "
+              "chase_confirmation · escalate · no_action\n+ reason code, needs_review", blue,
+              w=6.4, h=0.9)  # fmt: skip
+    _flow_box(ax, (5.0, 2.7), "5. Capacity prioritiser: hours budget per day,\ntier 1 by EP, then "
+              "V = NB / hour, greedy fill", blue, w=6.0, h=0.8)  # fmt: skip
+    _flow_box(ax, (2.6, 1.0), "Decision log: action, reason code,\nbreak-even values (N5)",
+              NEUTRAL, w=4.0)  # fmt: skip
+    _flow_box(ax, (7.4, 1.0), "Review queue per day and budget\n(selected or not reviewed today)",
+              NEUTRAL, w=4.0)  # fmt: skip
+    for x in (1.8, 5.0, 8.2):
+        _arrow(ax, (x, 7.05), (x, 6.22))
+    _arrow(ax, (1.8, 5.58), (4.0, 4.76))
+    _arrow(ax, (5.0, 5.58), (5.0, 4.76))
+    _arrow(ax, (8.2, 5.58), (6.0, 4.76))
+    _arrow(ax, (5.0, 3.84), (5.0, 3.11))
+    _arrow(ax, (4.2, 2.29), (2.8, 1.32))
+    _arrow(ax, (5.8, 2.29), (7.2, 1.32))
+    ax.text(0.0, 0.05, "No label is read by components 1-5 (label firewall).", fontsize=6.5,
+            color="#666666")  # fmt: skip
+    out += save_figure(fig, "stage2_engine_flowchart", cfg.figures_dir)
+
+    # decision-table flowchart
+    from settlefail.stage2.decision import DECISION_TABLE
+
+    e = cfg["stage2"]["escalation"]
+    fig, ax = plt.subplots(figsize=(7.0, 7.2))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 13)
+    ax.axis("off")
+    conds = [
+        f"1  notional ≥ high-value limit\nand P(fail) ≥ {e['high_value_min_p_fail']:g}?",
+        "2  highest NB of the\nfour actions ≤ 0?",
+        "3  confidence low\nand NB_escalate > 0?",
+        f"4  P(fail) ≥ {e['unexplained_min_p_fail']:g}, no kept rule,\nNB_escalate > 0?",
+        "5  cold start and\nNB_escalate > 0?",
+    ]
+    ys = [11.6, 9.6, 7.6, 5.6, 3.6]
+    for (n, _c, dec_text, code), cond, y in zip(DECISION_TABLE[:5], conds, ys, strict=True):
+        _flow_box(ax, (3.0, y), cond, "#cce3fd", w=4.4, h=0.95)
+        fc = NEUTRAL if code == "NA_NOT_WORTH" else "#fde3d6"
+        _flow_box(ax, (8.0, y), f"{dec_text}\n{code}", fc, w=3.4, h=0.95, fs=7)
+        _arrow(ax, (5.2, y), (6.3, y), "yes")
+        if n < 5:
+            _arrow(ax, (3.0, y - 0.48), (3.0, y - 1.52), "no")
+    _arrow(ax, (3.0, 3.12), (3.0, 2.08), "no")
+    _flow_box(ax, (3.0, 1.6), f"6  the action with the highest NB\n{DECISION_TABLE[5][3]} "
+              "(needs_review if confidence is low)", "#d9f2e9", w=5.6, h=0.95)  # fmt: skip
+    ax.text(0.0, 12.75, "Decision table: the first match wins", fontsize=9, fontweight="bold",
+            color="#191919")  # fmt: skip
+    out += save_figure(fig, "stage2_decision_flowchart", cfg.figures_dir)
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Phase M5: stage2_preliminary.md
+# --------------------------------------------------------------------------------------
+def eur(x: float, signed: bool = False) -> str:
+    if x is None or pd.isna(x):
+        return ""
+    return f"{'+' if signed and x > 0 else ''}{'−' if x < 0 else ''}€{abs(float(x)):,.0f}"
+
+
+def eur_ci(est, lo, hi, signed: bool = False) -> str:
+    if est is None or pd.isna(est):
+        return ""
+    return f"{eur(est, signed)} [{eur(lo, signed)}, {eur(hi, signed)}]"
+
+
+def num_ci2(est, lo, hi, digits: int = 2, signed: bool = False) -> str:
+    if est is None or pd.isna(est):
+        return ""
+    f = f"{{:{'+' if signed else ''}.{digits}f}}"
+    return f"{f.format(est)} [{f.format(lo)}, {f.format(hi)}]".replace("-", "−")
+
+
+def p_txt(p) -> str:
+    if p is None or pd.isna(p):
+        return "n/a"
+    return f"{p:.3g}" if p >= 1e-4 else "<1e-4"
+
+
+def ci_word(lo, hi) -> str:
+    if pd.isna(lo) or pd.isna(hi):
+        return "no CI"
+    if lo > 0:
+        return "CI above 0"
+    if hi < 0:
+        return "CI below 0"
+    return "CI includes 0"
+
+
+def summary_table(summ: pd.DataFrame, budget: float, mode: str = "hours") -> pd.DataFrame:
+    s = summ[(summ["budget"] == budget) & (summ["mode"] == mode)].set_index("method")
+    rows = []
+    for m in METHOD_ORDER:
+        if m not in s.index:
+            continue
+        r = s.loc[m]
+        rows.append(
+            {
+                "method": METHOD_LABELS[m],
+                "daily penalty avoided (EUR) [95% CI]": eur_ci(
+                    r["daily_penalty_avoided"], r["daily_penalty_avoided_lo"],
+                    r["daily_penalty_avoided_hi"]),
+                "daily net saving (EUR) [95% CI]": eur_ci(
+                    r["daily_net_saving"], r["daily_net_saving_lo"], r["daily_net_saving_hi"]),
+                "daily fails prevented [95% CI]": num_ci2(
+                    r["daily_fails_prevented"], r["daily_fails_prevented_lo"],
+                    r["daily_fails_prevented_hi"]),
+                "hours per prevented fail": dec(r["hours_per_prevented_fail"]),
+                "wasted reviews": pct(r["wasted_share"]),
+                "escalation rate": pct(r["escalation_rate"]),
+                "share of oracle's penalty avoided": pct(r["share_of_oracle"]),
+            }
+        )  # fmt: skip
+    return pd.DataFrame(rows)
+
+
+def diff_table(diffs: pd.DataFrame, budget: float, mode: str = "hours") -> pd.DataFrame:
+    d = diffs[(diffs["budget"] == budget) & (diffs["mode"] == mode)]
+    rows = []
+    for o in [m for m in METHOD_ORDER if m in set(d["other"])]:
+        g = d[d["other"] == o].set_index("metric")
+        ns, pa, fp = g.loc["net_saving"], g.loc["penalty_avoided"], g.loc["fails_prevented"]
+        rows.append(
+            {
+                "engine minus": METHOD_LABELS[o],
+                "Δ daily net saving (EUR) [95% CI]": eur_ci(ns["mean_daily_diff"], ns["diff_lo"],
+                                                            ns["diff_hi"], signed=True),
+                "Δ daily penalty avoided (EUR) [95% CI]": eur_ci(
+                    pa["mean_daily_diff"], pa["diff_lo"], pa["diff_hi"], signed=True),
+                "Δ daily fails prevented [95% CI]": num_ci2(
+                    fp["mean_daily_diff"], fp["diff_lo"], fp["diff_hi"], signed=True),
+                "days engine better / worse (penalty avoided)":
+                    f"{int(pa['ref_better_days'])} / {int(pa['other_better_days'])}",
+                "Wilcoxon p, penalty avoided (indicative)": p_txt(pa["wilcoxon_p"]),
+            }
+        )  # fmt: skip
+    return pd.DataFrame(rows)
+
+
+def _worked_md(w: dict) -> list[str]:
+    from settlefail.stage2.explain import eur_short
+
+    if w.get("missing"):
+        return [f"**{w['action']}:** this action never occurs on s2_tune.", ""]
+    acts = pd.DataFrame(
+        [
+            {
+                "action": a,
+                "EPA (EUR)": f"{v['epa']:,.2f}",
+                "K (EUR)": f"{v['k']:,.2f}",
+                "NB (EUR)": f"{v['nb']:,.2f}",
+                "V (EUR per hour)": f"{v['v']:,.2f}",
+                "break-even notional": eur_short(v["be_notional"]),
+                "break-even P(fail)": "never" if not np.isfinite(v["be_p"]) else
+                f"{v['be_p']:.4f}" + (" (> 1: does not pay)" if v["be_p"] > 1 else ""),
+            }
+            for a, v in w["actions"].items()
+        ]
+    )  # fmt: skip
+    q = ", ".join(f"{r} {v:.3f}" for r, v in w["q"].items())
+    loss = ", ".join(f"{r} {eur(v)}" for r, v in w["loss"].items())
+    shap = ", ".join(f"{f} ({c:+.3f})" for f, c in w["shap"])
+    sel = ", ".join(f"{float(b):.0%}: {'yes' if v else 'no'}" for b, v in w["selected"].items())
+    lines = [
+        f"**{w['action']}** — trade {w['trade_id']}, settlement day {w['settle_date']}, "
+        f"{w['asset_class']} (penalty rate {w['rate_bp']:g} bp per day), notional "
+        f"{eur(w['notional'])}, P(fail) {w['p_fail']:.4f}, cold start "
+        f"{'yes' if w['cold_start'] else 'no'}.",
+        "",
+        f"- Reason mix q: {q}. Loss if it fails, per reason: {loss}. EP = {eur(w['ep'])}.",
+        f"- Kept rules fired: {w['rules_fired']} → rule support **{w['rule_support']}**; SHAP top 3: "
+        f"{shap} → SHAP support **{w['shap_support']}**; most likely reason {w['r1']}, margin "
+        f"{w['margin']:.3f}. Points {w['points'][0]:+g} (rules) {w['points'][1]:+g} (SHAP) "
+        f"{w['points'][2]:+g} (margin) = {w['conf_score']:+g} → confidence **{w['confidence']}**.",
+        "",
+        df_to_markdown(acts),
+        f"- Decision: **{w['action']}**, reason code `{w['reason_code']}`, tier {w['tier']}, NB "
+        f"{w['nb_chosen']:,.2f} EUR, V {w['v_chosen']:,.2f} EUR per hour, needs_review "
+        f"{'yes' if w['needs_review'] else 'no'}; queue rank {w['queue_rank'] or '—'}; selected "
+        f"({sel})." + (f" Explanation: \"{w['explain_no_action']}\"." if w["explain_no_action"]
+                       else ""),
+        "",
+    ]  # fmt: skip
+    return lines
+
+
+def render_preliminary(cfg, f: dict, t: dict[str, pd.DataFrame], mc: dict) -> str:
+    budgets = f["budgets"]
+    pb = f["primary_budget"]
+    summ, diffs = t["stage2_sim_summary_s2_tune"], t["stage2_prelim_diffs"]
+    lines = stage2_header(cfg, "Stage 2 preliminary results (s2_tune)", "stage2-preliminary")
+    lines += [
+        f"> **{PRELIMINARY}.** One development month (val_cal trade month 19), the "
+        "pre-registered default parameters, nothing tuned. Effect sizes come with day-bootstrap "
+        "95% CIs and every p-value is indicative: **no hypothesis gets a verdict here**; RH1–RH6 "
+        "are tested once on test in the final.",
+        "",
+        f"> {SIMULATION_CAVEAT}",
+        "",
+        "## 1. Setup",
+        "",
+        f"- **Period:** s2_tune, {thousands(f['trades'])} trades over {f['days']} settlement days "
+        f"({f['first_day']} to {f['last_day']}); {thousands(f['fails'])} fails "
+        f"({pct(f['fail_rate'], 2)}). Labels are read only by the simulator and the checks.",
+        f"- **Budgets:** {', '.join(f'{b:.0%}' for b in budgets)} of the day's trades, as analyst "
+        f"hours: H_day = budget × n_day × {cfg['stage2']['capacity']['reference_hours_per_review']:g}"
+        f" h (primary {pb:.0%}). Every method uses the same days, budgets and greedy hours fill.",
+        f"- **Engine:** kept rules {', '.join(f['kept_rules']) or 'none'}; high-value limit "
+        f"{eur(f['high_value_limit'])}; the decision table of `docs/stage2_decision_table.md`.",
+        f"- **Seeded methods** (static rules, random): averaged over seeds {f['seeds']} day by day.",
+        f"- **Statistics:** day bootstrap (settlement days resampled within the month, B = "
+        f"{f['bootstrap_B']}), percentile intervals; Wilcoxon signed-rank tests across the "
+        f"{f['days']} days (indicative). The first and last settlement days are partial (trades of "
+        "the month that settle there), and their capacity is scaled to their trade count.",
+        "",
+        "| method | ranking | action |",
+        "|---|---|---|",
+        "| Engine | tier 1 by EP, then V = NB per hour | decision table |",
+        "| Risk-only | P(fail) | action of the most likely reason |",
+        "| Static rules | rule priority, then seeded random order | highest-priority firing rule |",
+        "| Multi-class XGBoost | 1 − P(no_action) | most likely acting class |",
+        "| Expected-loss | EP (uses notional) | action of the most likely reason |",
+        "| Random (floor) | seeded random order | action of the most likely reason |",
+        "| Oracle (ceiling, uses labels) | (E × L − K) / hours, failing trades only | the correct "
+        "action |",
+        "",
+        "## 2. Main comparison",
+        "",
+    ]
+    for b in budgets:
+        lines += [f"### 2.{budgets.index(b) + 1} Budget {b:.0%} (hours)", "",
+                  "<!-- source: reports/tables/stage2_sim_summary_s2_tune.csv -->",
+                  df_to_markdown(summary_table(summ, b)),
+                  "<!-- source: reports/tables/stage2_prelim_diffs.csv -->",
+                  df_to_markdown(diff_table(diffs, b))]  # fmt: skip
+    n = len(budgets) + 1
+    lines += [
+        figure_link(cfg, f"stage2_daily_pa_box_{pb * 100:g}pct", "Daily penalty avoided"),
+        "",
+        f"*Daily penalty avoided by method at {pb:.0%} (simulated expected values; one box per "
+        "method over the settlement days).*",
+        "",
+        figure_link(cfg, "stage2_pa_vs_budget", "Penalty avoided vs budget"),
+        "",
+        "*Mean daily penalty avoided against the budget, with day-bootstrap 95% CIs.*",
+        "",
+        f"### 2.{n} Count-budget check ({pb:.0%}: every review counts as one trade)",
+        "",
+        "<!-- source: reports/tables/stage2_sim_summary_s2_tune.csv (mode = count) -->",
+        df_to_markdown(summary_table(summ, pb, "count")),
+        df_to_markdown(diff_table(diffs, pb, "count")),
+        f"### 2.{n + 1} Sanity checks",
+        "",
+        "<!-- source: reports/tables/stage2_sanity_s2_tune.csv -->",
+        df_to_markdown(
+            t["stage2_sanity_s2_tune"].assign(
+                budget=lambda d: d["budget"].map(lambda b: "" if pd.isna(b) else f"{b:.0%}")
+            )
+        ),
+    ]
+    # classification view
+    cls = t["stage2_classification_s2_tune"].set_index("method")
+    thr = f.get("flagged_threshold")
+    cv = pd.DataFrame(
+        [
+            {
+                "method": METHOD_LABELS[m] + (" (also expected-loss and random)" if
+                                              m == "risk_only" else ""),
+                "macro-F1 (5 classes)": dec(r["macro_f1"], 3),
+                "cause-action accuracy [95% CI]": pct_ci(r["cause_action_accuracy"],
+                    r["cause_action_accuracy_lo"], r["cause_action_accuracy_hi"]),
+                "escalation-tolerant [95% CI]": pct_ci(r["escalation_tolerant_accuracy"],
+                    r["escalation_tolerant_lo"], r["escalation_tolerant_hi"]),
+                "closed as no_action": pct(r["no_action_share"]),
+                "of those, really settled [95% CI]": pct_ci(r["no_action_settled_share"],
+                    r["no_action_settled_lo"], r["no_action_settled_hi"]) or "n/a",
+            }
+            for m, r in cls.iterrows()
+        ]
+    )  # fmt: skip
+    first = cls.iloc[0]
+    pa = t["stage2_classification_per_action_s2_tune"]
+    eng_pa = pa[pa["method"] == "engine"][["action", "precision", "recall", "support",
+                                           "predicted"]]  # fmt: skip
+    conf = t["stage2_confusion_s2_tune"]
+    eng_conf = conf[conf["method"] == "engine"].drop(columns="method")
+    lines += [
+        "## 3. Classification view (population F)",
+        "",
+        f"F = the trades flagged by Stage 1 (`p_fail_final` ≥ {thr:.4f}, the F1-maximising "
+        f"threshold): {thousands(first['trades_in_F'])} trades, "
+        f"{thousands(first['fails_in_F'])} of which fail. Every method gives one of the five "
+        "actions to every trade in F, without the capacity step. The true class is no_action for "
+        "a trade that settles, else the action mapped from its reason. Risk-only, expected-loss "
+        "and random share the same action rule, so they share one row.",
+        "",
+        "<!-- source: reports/tables/stage2_classification_s2_tune.csv -->",
+        df_to_markdown(cv),
+        'A value-based "No action" on a small failing trade lowers macro-F1 by design: the '
+        "engine closes such a trade because no action is worth its cost, even when the trade "
+        "fails. This is why the money metrics of section 2 are reported next to it.",
+        "",
+        f"Multi-class XGBoost (trained on train, tuned on val_tune): val_tune log loss "
+        f"{mc['val_tune_log_loss']:.4f}, macro-F1 {mc['val_tune_macro_f1']:.4f} "
+        f"({mc['params']['n_rounds']} trees).",
+        "",
+        "**Engine, per action** (precision and recall on F):",
+        "",
+        "<!-- source: reports/tables/stage2_classification_per_action_s2_tune.csv -->",
+        df_to_markdown(eng_pa, digits=3),
+        "**Engine confusion matrix** (rows: true class; columns: the engine's action):",
+        "",
+        "<!-- source: reports/tables/stage2_confusion_s2_tune.csv -->",
+        df_to_markdown(eng_conf),
+    ]
+    cal = t["stage2_prelim_calibration"]
+    lines += [
+        "## 4. Calibration check",
+        "",
+        "Mean `p_fail_final` against the observed fail rate on s2_tune (the engine's money "
+        "values are only expected values if P(fail) is calibrated; Proposition 1).",
+        "",
+        "<!-- source: reports/tables/stage2_prelim_calibration.csv -->",
+        df_to_markdown(
+            pd.DataFrame(
+                {
+                    "group": cal["group"],
+                    "trades": cal["trades"].map(thousands),
+                    "mean P(fail)": cal["mean_p_fail"].map(lambda x: pct(x, 2)),
+                    "observed fail rate [95% CI]": [
+                        pct_ci(a, b, c, 2)
+                        for a, b, c in zip(
+                            cal["observed_fail_rate"],
+                            cal["observed_lo"],
+                            cal["observed_hi"],
+                            strict=True,
+                        )
+                    ],
+                    "predicted ÷ observed": cal["ratio_predicted_to_observed"].map(dec),
+                }
+            )
+        ),  # fmt: skip
+    ]
+    # component checks
+    abl = t["stage2_prelim_ablation"]
+    from settlefail.stage2.docs import ABLATIONS
+
+    names = {a: n for a, n, _ in ABLATIONS}
+    lines += ["## 5. Component checks", "", "### 5.1 Ablation preview", ""]
+    for b in [pb] + [x for x in budgets if x != pb]:
+        a = abl[abl["budget"] == b]
+        tab = pd.DataFrame(
+            {
+                "variant": [f"{v} {names[v]}" for v in a["variant"]],
+                "Δ daily net saving (EUR) [95% CI]": [eur_ci(x, y, z, True) for x, y, z in zip(
+                    a["net_saving_diff"], a["net_saving_lo"], a["net_saving_hi"], strict=True)],
+                "Δ daily penalty avoided (EUR) [95% CI]": [eur_ci(x, y, z, True) for x, y, z in
+                    zip(a["penalty_avoided_diff"], a["penalty_avoided_lo"],
+                        a["penalty_avoided_hi"], strict=True)],
+                "Δ daily fails prevented [95% CI]": [num_ci2(x, y, z, 2, True) for x, y, z in zip(
+                    a["fails_prevented_diff"], a["fails_prevented_lo"], a["fails_prevented_hi"],
+                    strict=True)],
+                "Δ hours per prevented fail [95% CI]": [num_ci2(x, y, z, 2, True) for x, y, z in
+                    zip(a["hours_per_prevented_diff"], a["hours_per_prevented_lo"],
+                        a["hours_per_prevented_hi"], strict=True)],
+            }
+        )  # fmt: skip
+        full_ns = a["net_saving_full"].iloc[0]
+        lines += [f"**Budget {b:.0%}** (full engine: daily net saving {eur(full_ns)}); each "
+                  "variant minus the full engine:", "",
+                  "<!-- source: reports/tables/stage2_prelim_ablation.csv -->",
+                  df_to_markdown(tab)]  # fmt: skip
+    lines += [
+        figure_link(cfg, f"stage2_ablation_{pb * 100:g}pct", "Ablation preview"),
+        "",
+        "*A negative difference means the component helps (removing it loses net saving). A4 is "
+        "the RH2 preview and A5 the RH3 preview.*",
+        "",
+    ]
+    ct, tr = t["stage2_prelim_confidence"], f["confidence_trend"]
+    rs, ag = t["stage2_prelim_rule_support"], f["agree_vs_conflict"]
+    cd = f["conflict_detail"]
+
+    def acc_tab(x):
+        return pd.DataFrame({
+            "group": x["group"], "failed trades": x["failed_trades"].map(thousands),
+            "reason accuracy [95% CI]": [pct_ci(a, b, c) for a, b, c in
+                                         zip(x["accuracy"], x["lo"], x["hi"], strict=True)],
+        })  # fmt: skip
+
+    lines += [
+        "### 5.2 Confidence check (RH5 preview)",
+        "",
+        "On failed trades: the share whose most likely reason (r1) is the true reason, per "
+        "confidence level.",
+        "",
+        "<!-- source: reports/tables/stage2_prelim_confidence.csv -->",
+        df_to_markdown(acc_tab(ct)),
+        f"Cochran–Armitage trend test (scores 0, 1, 2 for low, medium, high): z = "
+        f"{tr['z']:.2f}, p = {p_txt(tr['p'])} (indicative).",
+        "",
+        "### 5.3 Rule–model agreement",
+        "",
+        "<!-- source: reports/tables/stage2_prelim_rule_support.csv -->",
+        df_to_markdown(acc_tab(rs)),
+        f"Agree vs conflict: {ag['test']}, statistic {ag['statistic']:.2f}, p = "
+        f"{p_txt(ag['p'])} (indicative).",
+        "",
+        f"- Conflict trades (kept rules fire only for other causes than r1): "
+        f"{thousands(cd['conflict_trades'])}; the engine escalated "
+        f"{thousands(cd['conflict_escalated'])} ({pct(cd['conflict_escalated_share'])}).",
+        f"- Failed conflict trades: {thousands(cd['failed_conflict_trades'])}. The true reason "
+        f"is the model's top reason for {pct_ci(cd['true_is_model_top_share'], *cd['true_is_model_top_ci'])}"
+        f" and the cause of a fired kept rule for "
+        f"{pct_ci(cd['true_is_rule_cause_share'], *cd['true_is_rule_cause_ci'])}. When kept rules "
+        f"of more than one cause fire, a match with any of them counts "
+        f"({thousands(cd['failed_conflict_multi_cause'])} such trades).",
+        "",
+        figure_link(cfg, "stage2_accuracy_confidence_rules", "Reason accuracy"),
+        "",
+        "*Reason accuracy on failed trades by confidence level and by rule support, with Wilson "
+        "95% CIs.*",
+        "",
+    ]
+    es, et = t["stage2_prelim_escalation"], f["escalation_test"]
+    lines += [
+        "### 5.4 Escalation check (RH4 preview)",
+        "",
+        "<!-- source: reports/tables/stage2_prelim_escalation.csv -->",
+        df_to_markdown(acc_tab(es)),
+        f"{et['test']}: statistic {et['statistic']:.2f}, p = {p_txt(et['p'])} (indicative). "
+        "RH4 predicts lower accuracy on the escalated trades.",
+        "",
+    ]
+    eg, ex = t["stage2_prelim_exact_greedy"], f["exact_vs_greedy"]
+    per_b = eg.groupby("budget").agg(days=("day", "count"), min_ratio=("ratio", "min"),
+                                     median_ratio=("ratio", "median"),
+                                     prop3_ok=("prop3_ok", "all"),
+                                     median_exact_s=("exact_s", "median"),
+                                     max_exact_s=("exact_s", "max")).reset_index()  # fmt: skip
+    lines += [
+        "### 5.5 Exact vs greedy (Proposition 3)",
+        "",
+        "Per day and budget: the greedy fill against `scipy.optimize.milp` on the tier-2 trades "
+        "and the hours left after tier 1 (total NB of the selection).",
+        "",
+        "<!-- source: reports/tables/stage2_prelim_exact_greedy.csv -->",
+        df_to_markdown(
+            pd.DataFrame(
+                {
+                    "budget": per_b["budget"].map(lambda b: f"{b:.0%}"),
+                    "days": per_b["days"],
+                    "greedy ÷ optimal NB, worst day": per_b["min_ratio"].map(lambda x: f"{x:.5f}"),
+                    "median day": per_b["median_ratio"].map(lambda x: f"{x:.5f}"),
+                    "Proposition 3 holds every day": per_b["prop3_ok"].map(yes),
+                    "milp time, median / max (s)": [
+                        f"{a:.3f} / {b:.3f}"
+                        for a, b in zip(per_b["median_exact_s"], per_b["max_exact_s"], strict=True)
+                    ],
+                }
+            )
+        ),  # fmt: skip
+        f"Proposition 3 (greedy ≥ optimum − the largest NB) holds on "
+        f"{'every one' if ex['prop3_all_ok'] else 'NOT every one'} of the {ex['cells']} "
+        "day-budget cells" + ("." if ex["prop3_all_ok"] else ": a bug to investigate."),
+        "",
+    ]
+    es_tab = t["stage2_engine_summary_s2_tune"]
+    t1 = t["stage2_prelim_tier1"]
+    t1p = t1[t1["budget"] == pb]
+    lines += [
+        "## 6. Engine behaviour",
+        "",
+        "<!-- source: reports/tables/stage2_engine_summary_s2_tune.csv -->",
+        df_to_markdown(
+            pd.DataFrame(
+                {
+                    "reason code": es_tab["reason_code"],
+                    "action": es_tab["action"],
+                    "trades": es_tab["trades"].map(thousands),
+                    "share": es_tab["share"].map(lambda x: pct(x, 2)),
+                    "needs_review": es_tab["needs_review"].map(thousands),
+                    "mean P(fail)": es_tab["mean_p_fail"].map(lambda x: f"{x:.3f}"),
+                    "mean NB of the action (EUR)": es_tab["mean_nb_chosen_eur"].map(
+                        lambda x: f"{x:,.2f}"
+                    ),
+                }
+            )
+        ),  # fmt: skip
+        f"`needs_review` (low confidence, fell through to rule 6): {thousands(f['needs_review'])} "
+        "trades.",
+        "",
+        f"**Tier-1 load at {pb:.0%}:** tier-1 trades use between "
+        f"{pct(t1p['tier1_share_of_capacity'].min())} and "
+        f"{pct(t1p['tier1_share_of_capacity'].max())} of the day's hours (median "
+        f"{pct(t1p['tier1_share_of_capacity'].median())}); on "
+        f"{int((t1p['tier1_hours'] > t1p['capacity_h']).sum())} of {len(t1p)} days the tier-1 "
+        "load is larger than the capacity. <!-- source: reports/tables/stage2_prelim_tier1.csv -->",
+        "",
+        "### Worked trades",
+        "",
+        "One trade per action, picked deterministically: the trade whose NB is closest to that "
+        "action's median NB (for no_action: the best NB over the four actions). All money in EUR.",
+        "",
+    ]
+    for w in f["worked"]:
+        lines += _worked_md(w)
+    lines += _what_it_shows(f, summ, diffs, abl)
+    return "\n".join(lines)
+
+
+def _what_it_shows(f, summ, diffs, abl) -> list[str]:
+    pb = f["primary_budget"]
+    d = diffs[(diffs["budget"] == pb) & (diffs["mode"] == "hours")]
+
+    def dd(other, metric):
+        r = d[(d["other"] == other) & (d["metric"] == metric)].iloc[0]
+        return r["mean_daily_diff"], r["diff_lo"], r["diff_hi"]
+
+    pa_r = dd("risk_only", "penalty_avoided")
+    a = abl[abl["budget"] == pb].set_index("variant")
+    a4, a5 = a.loc["A4"], a.loc["A5"]
+    return [
+        "## 7. What these results do and do not show",
+        "",
+        f"- **They show** how the engine behaves on one development month with the "
+        f"pre-registered defaults. At {pb:.0%}, the engine's mean daily penalty avoided minus "
+        f"risk-only's is {eur_ci(*pa_r, signed=True)} ({ci_word(pa_r[1], pa_r[2])}): this is the "
+        "RH1 preview. The A4 preview (action by expected value vs the action of the most likely "
+        f"reason) gives {eur_ci(a4['net_saving_diff'], a4['net_saving_lo'], a4['net_saving_hi'], True)}"
+        f" per day in net saving for the variant ({ci_word(a4['net_saving_lo'], a4['net_saving_hi'])}"
+        f"), and the A5 preview (rank by NB instead of NB per hour) "
+        f"{eur_ci(a5['net_saving_diff'], a5['net_saving_lo'], a5['net_saving_hi'], True)} "
+        f"({ci_word(a5['net_saving_lo'], a5['net_saving_hi'])}).",
+        "- **They do not show** that any hypothesis holds: s2_tune has "
+        f"{f['days']} settlement days, the parameters are untuned defaults, and the tests are "
+        "previews. The verdicts come once, on test, in the final.",
+        "- Every money figure is a simulated expected value under the assumptions in "
+        "`docs/stage2_assumptions.md`, which the engine and the simulator share; the final adds a "
+        "misspecified mode in which only the simulator changes them.",
+        "- The data are synthetic, so the absolute amounts are upper bounds and the conclusions "
+        "rest on relative comparisons between methods. The engine cannot catch fails with no "
+        "visible reason (the dataset's hard case H4).",
+        "",
+    ]
+
+
+def build_preliminary(cfg) -> tuple[Path, list]:
+    """Figures and reports/stage2_preliminary.md from the saved M5 artifacts."""
+    from settlefail.stage2 import io as s2io
+    from settlefail.stage2.experiments import prelim_dir
+    from settlefail.stage2.multiclass_xgb import load_summary
+
+    f = read_json(prelim_dir(cfg) / "results.json")
+    f["flagged_threshold"] = s2io.flagged_threshold(cfg)["threshold"]
+    names = PRELIM_TABLES + (
+        "stage2_sim_summary_s2_tune",
+        "stage2_sanity_s2_tune",
+        "stage2_classification_s2_tune",
+        "stage2_classification_per_action_s2_tune",
+        "stage2_confusion_s2_tune",
+        "stage2_engine_summary_s2_tune",
+    )
+    t = {n: read_table(n, cfg.tables_dir) for n in names}
+    daily = pd.read_parquet(s2io.out_dir(cfg) / "simulate" / "daily_s2_tune.parquet")
+    figs = []
+    figs += fig_daily_box(cfg, daily, f["primary_budget"])
+    figs += fig_pa_vs_budget(cfg, t["stage2_sim_summary_s2_tune"])
+    figs += fig_accuracy(cfg, t["stage2_prelim_confidence"], t["stage2_prelim_rule_support"])
+    figs += fig_ablation(cfg, t["stage2_prelim_ablation"], f["primary_budget"])
+    figs += fig_flowcharts(cfg)
+    text = render_preliminary(cfg, f, t, load_summary(cfg))
+    path = cfg.reports_dir / "stage2_preliminary.md"
+    write_text(path, text)
+    return path, figs
