@@ -216,6 +216,7 @@ def load_inputs(cfg: Config) -> dict:
             "stage2_prelim_escalation",
             "stage2_prelim_exact_greedy",
             "stage2_prelim_tier1",
+            "stage2_multiclass_xgb_trials",
         )
     }
     paths = {**p1, **p2}
@@ -299,6 +300,8 @@ def abstract_facts(inp: dict) -> dict:
     eng, ro = _summ(t, "engine", pb), _summ(t, "risk_only", pb)
     d = _diff(t, "risk_only", "penalty_avoided", pb)
     rules = t["stage2_rules_train"]
+    el_pa = _diff(t, "expected_loss", "penalty_avoided", pb)
+    el_ns = _diff(t, "expected_loss", "net_saving", pb)
     return {
         "total_rows": int(split["rows"].sum()),
         "test_rows": int(split.loc["test", "rows"]),
@@ -322,34 +325,58 @@ def abstract_facts(inp: dict) -> dict:
         "diff": float(d["mean_daily_diff"]),
         "diff_lo": float(d["diff_lo"]),
         "diff_hi": float(d["diff_hi"]),
+        "days_better": int(d["ref_better_days"]),
+        "engine_fp": float(eng["daily_fails_prevented"]),
+        "risk_only_fp": float(ro["daily_fails_prevented"]),
+        "el_pa_diff": float(el_pa["mean_daily_diff"]),
+        "el_pa_lo": float(el_pa["diff_lo"]),
+        "el_pa_hi": float(el_pa["diff_hi"]),
+        "el_ns_diff": float(el_ns["mean_daily_diff"]),
+        "el_ns_lo": float(el_ns["diff_lo"]),
+        "el_ns_hi": float(el_ns["diff_hi"]),
     }
 
 
+def _dir(lo: float, hi: float, more: str, less: str, same: str) -> str:
+    return more if lo > 0 else less if hi < 0 else same
+
+
 def abstract_text(a: dict) -> str:
-    """At most 250 words; every number comes from ``a`` (``abstract_facts``)."""
-    return (
-        "Settlement fails cost market participants cash penalties under the EU Central "
-        "Securities Depositories Regulation, and operations teams have limited hours to prevent "
-        "them. This project builds a two-stage system on a public synthetic dataset of "
-        f"{a['total_rows']:,} trades. Stage 1 predicts the probability that a trade fails and the "
-        f"likely reason. On all {a['test_rows']:,} test trades, XGBoost reached a PR-AUC of "
-        f"{a['xgb_pr_auc']:.3f} (no-skill {a['no_skill_pr_auc']:.3f}). The pretrained TabPFN "
-        f"model added {signed(a['tabpfn_diff'])} PR-AUC on a 100,000-trade test sample "
-        f"(Holm-adjusted p = {a['tabpfn_p_holm']:.3g}); in the learning-curve study its gain was "
-        f"{signed(a['lc_small_diff'])} with {a['lc_small_size']:,} training rows and "
-        f"{signed(a['lc_large_diff'])} with {a['lc_large_size']:,}. The reason model reached a "
-        f"macro-F1 of {a['reason_macro_f1']:.3f}. Stage 2, the subject of this mid-term report, "
-        "turns these predictions into one of five corrective actions per trade and a daily "
-        "review queue. It combines pre-registered evidence rules validated with Wilson intervals "
-        f"({a['rules_kept']} of {a['rules_total']} kept), a confidence scorer, a cost model in "
-        "euros, a decision table with explicit \"No action\" and escalation outcomes, and a "
-        "capacity prioritiser that ranks trades by net benefit per analyst hour. On one "
-        f"development month ({a['days']} settlement days, default parameters), the engine's "
-        f"mean daily penalty avoided at the {a['budget']:.0%} budget was {eur(a['engine_pa'])}, "
-        f"against {eur(a['risk_only_pa'])} for risk-only ranking (difference "
-        f"{eur_ci(a['diff'], a['diff_lo'], a['diff_hi'], signed=True)}). These are simulated "
-        "expected values and preliminary results; the pre-registered hypotheses are tested once "
-        "on the test months in the final."
+    """At most 250 words; every number comes from ``a`` (``abstract_facts``); the direction
+    words follow the CIs."""
+    fewer = a["engine_fp"] < a["risk_only_fp"]
+    el_same = a["el_pa_lo"] <= 0 <= a["el_pa_hi"]
+    text = (
+        "Settlement fails incur cash penalties under the EU Central Securities Depositories "
+        "Regulation, and operations teams have limited hours to prevent them. On a public "
+        f"synthetic dataset of {a['total_rows']:,} trades, Stage 1 predicts the probability that "
+        f"a trade fails and its likely reason. On all {a['test_rows']:,} test trades XGBoost "
+        f"reached a PR-AUC of {a['xgb_pr_auc']:.3f} (no-skill {a['no_skill_pr_auc']:.3f}); the "
+        f"pretrained TabPFN added {signed(a['tabpfn_diff'])} on a 100,000-trade sample "
+        f"(Holm-adjusted p = {a['tabpfn_p_holm']:.3g}), and {signed(a['lc_small_diff'])} with "
+        f"{a['lc_small_size']:,} training rows. The reason model reached a macro-F1 of "
+        f"{a['reason_macro_f1']:.3f}. Stage 2, the subject of this report, turns these "
+        "predictions into one of five corrective actions per trade and a daily review queue. It "
+        f"combines pre-registered evidence rules ({a['rules_kept']} of {a['rules_total']} kept "
+        "after Wilson-interval validation), a confidence scorer, a cost model, a decision table "
+        "with explicit \"No action\" and escalation outcomes, and ranking by net benefit per "
+        f"analyst hour. On one development month ({a['days']} settlement days, default "
+        f"parameters) at the {a['budget']:.0%} budget, the engine avoided "
+        f"{_dir(a['diff_lo'], a['diff_hi'], 'more', 'less', 'about the same')} penalty per day "
+        f"than risk-only ranking ({eur_ci(a['diff'], a['diff_lo'], a['diff_hi'], signed=True)}, "
+        f"better on {a['days_better']} of {a['days']} days) but prevented "
+        f"{'fewer' if fewer else 'more'} fails ({a['engine_fp']:.2f} vs {a['risk_only_fp']:.2f})"
+        + (", because it prioritises large-notional trades." if fewer else ".")
+    )
+    if el_same and a["el_ns_lo"] > 0:
+        text += (
+            " An expected-loss ranking avoided a similar penalty, but the engine saved more net "
+            f"of action costs ({eur_ci(a['el_ns_diff'], a['el_ns_lo'], a['el_ns_hi'], signed=True)}"
+            "), so the gain mainly reflects cost awareness."
+        )
+    return text + (
+        " All money figures are simulated expected values; the results are preliminary, and "
+        "the pre-registered hypotheses are tested once on the test months."
     )
 
 
@@ -1064,6 +1091,9 @@ def section_results(cfg: Config, inp: dict) -> list[str]:
                 "cause-action accuracy [95% CI]": pct_ci(r["cause_action_accuracy"],
                                                          r["cause_action_accuracy_lo"],
                                                          r["cause_action_accuracy_hi"]),
+                "escalation-tolerant [95% CI]": pct_ci(r["escalation_tolerant_accuracy"],
+                                                       r["escalation_tolerant_lo"],
+                                                       r["escalation_tolerant_hi"]),
                 "closed as no_action": pct(r["no_action_share"]),
                 "of those, really settled [95% CI]": pct_ci(
                     r["no_action_settled_share"], r["no_action_settled_lo"],
@@ -1080,7 +1110,8 @@ def section_results(cfg: Config, inp: dict) -> list[str]:
         "fail), every method gives each trade one of the five actions, without the capacity "
         "step. The true class is no_action for a trade that settles, else the action of its "
         "reason. Cause-action accuracy: among the failing trades a method acts on, the share "
-        "whose action is the true reason's action. A value-based \"No action\" on a small "
+        "whose action is the true reason's action; escalation-tolerant: the same, but escalate "
+        "also counts as right for any cause (operations can resolve any cause). A value-based \"No action\" on a small "
         "failing trade lowers macro-F1 by design.",
         "",
         source(cfg, paths["stage2_classification_s2_tune"]),
@@ -1237,7 +1268,8 @@ def section_results(cfg: Config, inp: dict) -> list[str]:
         "### 5.7 What these results do and do not show",
         "",
     ]
-    lines += _what_it_shows(f, summ, diffs, abl)[2:]
+    lines += _what_it_shows(f, summ, diffs, abl,
+                            float(cfg["stage2"]["tuning"]["max_escalation_share"]))[2:]
     return lines
 
 
@@ -1251,12 +1283,25 @@ def section_limits_timeline(cfg: Config, inp: dict) -> list[str]:
         except (KeyError, ValueError):
             return "?"
 
+    f, t = inp["f"], inp["t"]
+    pb = f["primary_budget"]
+    eng = _summ(t, "engine", pb)
+    esc_cap = float(cfg["stage2"]["tuning"]["max_escalation_share"])
+    trials = t["stage2_multiclass_xgb_trials"]
+    cap_rounds = int(cfg["reason"]["max_estimators"])
+    at_cap = int((trials["n_rounds"] >= cap_rounds - 1).sum())
     timeline = pd.DataFrame(
         [
             {"when ([STUDENT] adjust)": "by 27 Dec 2026", "work": "tuning on s2_tune and one "
-             "honest validation on s2_holdout, then the engine freeze"},
+             "honest validation on s2_holdout, then the engine freeze. Tuning targets: the "
+             f"escalation share of reviews ({pct(eng['escalation_rate'])} at {pb:.0%}, cap "
+             f"{esc_cap:.0%}) and the reviews on trades that settle anyway "
+             f"({pct(eng['wasted_share'])}). Before the final, raise the multi-class XGBoost's "
+             f"{cap_rounds:,}-round cap (logged as a deviation, D-061)"},
             {"when ([STUDENT] adjust)": "28 Dec 2026 – 12 Jan 2027", "work": "the one-time test "
-             "evaluation, with verdicts for RH1–RH6; the agent layer (LangGraph orchestration, "
+             "evaluation, with verdicts for RH1–RH6, and engine vs expected-loss as a key "
+             "comparison (outside the pre-registered families, so reported as an added, "
+             "logged comparison); the agent layer (LangGraph orchestration, "
              "local SLM notes, the faithfulness checker, human approval and the audit log; O4)"},
             {"when ([STUDENT] adjust)": "12 – 21 Jan 2027", "work": "agent evaluation and the "
              "experiments: ablation, sensitivity with the misspecified mode, decision stability "
@@ -1279,6 +1324,15 @@ def section_limits_timeline(cfg: Config, inp: dict) -> list[str]:
         "- **No days-late data.** The dataset has no actual settlement date, so days late, "
         "action costs and effectiveness are assumptions, and every money figure is an expected "
         "value, not an observed outcome.",
+        f"- **Escalations and wasted reviews.** At {pb:.0%}, "
+        f"{pct(eng['escalation_rate'])} of the engine's reviews are escalations, above the "
+        f"pre-registered tuning cap of {esc_cap:.0%}, and {pct(eng['wasted_share'])} of its "
+        "reviews are on trades that settle anyway. "
+        + source(cfg, inp["paths"]["stage2_sim_summary_s2_tune"]),
+        f"- **The multi-class XGBoost baseline may be under-trained:** {at_cap} of "
+        f"{len(trials)} tuning trials reached the {cap_rounds:,}-round cap (D-061), so the "
+        "engine's lead over it may be overstated. "
+        + source(cfg, inp["paths"]["stage2_multiclass_xgb_trials"]),
         f"- **One development month.** s2_tune has {inp['f']['days']} settlement days, so the "
         "tests have little power; the results are previews.",
         "- **SHAP from XGBoost only.** The SHAP columns come from XGBoost, also for trades whose "

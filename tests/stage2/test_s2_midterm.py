@@ -29,6 +29,15 @@ FACTS = {
     "diff": 2345.6,
     "diff_lo": -100.0,
     "diff_hi": 4000.0,
+    "days_better": 20,
+    "engine_fp": 8.06,
+    "risk_only_fp": 19.05,
+    "el_pa_diff": 2382.0,
+    "el_pa_lo": -703.0,
+    "el_pa_hi": 6171.0,
+    "el_ns_diff": 12271.0,
+    "el_ns_lo": 8119.0,
+    "el_ns_hi": 16700.0,
 }
 
 
@@ -36,8 +45,12 @@ def test_abstract_is_short_and_uses_the_facts():
     text = midterm.abstract_text(FACTS)
     assert midterm.word_count(text) <= midterm.ABSTRACT_MAX_WORDS
     for needle in ("3,144,572", "551,978", "0.345", "+0.0038", "+0.0558", "0.681", "4 of 12",
-                   "24 settlement days", "2%", "€12,346", "€10,000", "+€2,346", "−€100"):
+                   "24 settlement days", "2%", "+€2,346", "−€100", "20 of 24 days",
+                   "8.06 vs 19.05", "+€12,271 [+€8,119, +€16,700]"):
         assert needle in text, needle
+    # the CI of +2,346 includes 0: no "more penalty" claim; fewer fails is stated
+    assert "about the same penalty" in text and "fewer fails" in text
+    assert "cost awareness" in text
     assert "simulated expected values" in text and "preliminary" in text
 
 

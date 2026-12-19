@@ -1066,33 +1066,92 @@ def render_preliminary(cfg, f: dict, t: dict[str, pd.DataFrame], mc: dict) -> st
     ]
     for w in f["worked"]:
         lines += _worked_md(w)
-    lines += _what_it_shows(f, summ, diffs, abl)
+    lines += _what_it_shows(f, summ, diffs, abl,
+                            float(cfg['stage2']['tuning']['max_escalation_share']))
     return "\n".join(lines)
 
 
-def _what_it_shows(f, summ, diffs, abl) -> list[str]:
+def _more(x: float | None, more: str, less: str, same: str, lo: float, hi: float) -> str:
+    """A direction word that agrees with the CI: ``same`` when the CI includes 0."""
+    if lo > 0:
+        return more
+    if hi < 0:
+        return less
+    return same
+
+
+def key_findings(f: dict, summ: pd.DataFrame, diffs: pd.DataFrame, abl: pd.DataFrame,
+                 max_escalation_share: float | None = None) -> list[str]:
+    """The main findings at the primary budget, each worded from the saved numbers (the
+    direction words follow the CIs). Shared by stage2_preliminary.md and midterm_report.md."""
     pb = f["primary_budget"]
     d = diffs[(diffs["budget"] == pb) & (diffs["mode"] == "hours")]
+    s = summ[(summ["budget"] == pb) & (summ["mode"] == "hours")].set_index("method")
 
     def dd(other, metric):
         r = d[(d["other"] == other) & (d["metric"] == metric)].iloc[0]
-        return r["mean_daily_diff"], r["diff_lo"], r["diff_hi"]
+        return r["mean_daily_diff"], r["diff_lo"], r["diff_hi"], r
 
     pa_r = dd("risk_only", "penalty_avoided")
+    eng, ro = s.loc["engine"], s.loc["risk_only"]
+    fewer = eng["daily_fails_prevented"] < ro["daily_fails_prevented"]
+    el_pa, el_ns = dd("expected_loss", "penalty_avoided"), dd("expected_loss", "net_saving")
     a = abl[abl["budget"] == pb].set_index("variant")
-    a4, a5 = a.loc["A4"], a.loc["A5"]
+
+    def ab(v):
+        r = a.loc[v]
+        return r["net_saving_diff"], r["net_saving_lo"], r["net_saving_hi"]
+
+    a3, a4, a5 = ab("A3"), ab("A4"), ab("A5")
+    small = [v for v in ("A1", "A2", "A6") if v in a.index]
+    small_txt = "; ".join(f"{v} {eur_ci(*ab(v), signed=True)}" for v in small)
+    a5_dir = ("points the other way (the NB ranking did better)" if a5[0] > 0 else
+              "points the predicted way")  # fmt: skip
+    lines = [
+        f"- **Engine vs risk-only (RH1 preview).** At {pb:.0%} the engine avoids "
+        f"{_more(pa_r[0], 'more', 'less', 'about the same', pa_r[1], pa_r[2])} penalty than "
+        f"risk-only ranking: {eur_ci(*pa_r[:3], signed=True)} per day ({ci_word(pa_r[1], pa_r[2])}"
+        f"; engine better on {int(pa_r[3]['ref_better_days'])} of {f['days']} days). It prevents "
+        f"{'fewer' if fewer else 'more'} fails: {eng['daily_fails_prevented']:.2f} vs "
+        f"{ro['daily_fails_prevented']:.2f} per day"
+        + (", because its value per analyst hour grows with the notional, so it prioritises "
+           "large-notional trades." if fewer else "."),
+        f"- **Engine vs expected-loss.** Expected-loss ranking (by EP, which also uses the "
+        f"notional) avoids {_more(el_pa[0], 'less', 'more', 'a similar', el_pa[1], el_pa[2])}"
+        f" penalty (engine minus expected-loss {eur_ci(*el_pa[:3], signed=True)}, "
+        f"{ci_word(el_pa[1], el_pa[2])}), but the engine's net saving is "
+        f"{_more(el_ns[0], 'higher', 'lower', 'similar', el_ns[1], el_ns[2])} "
+        f"({eur_ci(*el_ns[:3], signed=True)} per day, {ci_word(el_ns[1], el_ns[2])})."
+        + (" On this month the engine's gain therefore comes mainly from cost awareness: it "
+           "spends less on actions for the same penalty avoided. Removing the cost calculator "
+           f"(A3) is also the largest ablation: {eur_ci(*a3, signed=True)} per day in net saving."
+           if el_pa[1] <= 0 <= el_pa[2] and el_ns[1] > 0 else ""),
+        f"- **Ablations A4 and A5 are inconclusive.** A4 (the action of the most likely reason, "
+        f"RH2 preview) {eur_ci(*a4, signed=True)} ({ci_word(a4[1], a4[2])}); A5 (rank by NB, "
+        f"RH3 preview) {eur_ci(*a5, signed=True)} ({ci_word(a5[1], a5[2])}), which {a5_dir}.",
+        f"- **A1, A2 and A6 barely change the money** (daily net saving, variant minus engine: "
+        f"{small_txt}). The evidence rules, the confidence scorer and the escalation rules are "
+        "there for trust and safety, which the RH4 and RH5 previews check, not for savings. "
+        "These results do not show that every component adds money.",
+    ]
+    esc, wasted = eng["escalation_rate"], eng["wasted_share"]
+    cap_txt = (f", above the pre-registered tuning cap of {max_escalation_share:.0%}"
+               if max_escalation_share is not None and esc > max_escalation_share else "")
+    lines.append(
+        f"- **Review mix.** {pct(esc)} of the engine's reviews at {pb:.0%} are escalations"
+        f"{cap_txt}, and {pct(wasted)} of its reviews are on trades that settle anyway. Both are "
+        "targets of the tuning in the final."
+    )
+    return lines
+
+
+def _what_it_shows(f, summ, diffs, abl, max_escalation_share=None) -> list[str]:
     return [
         "## 7. What these results do and do not show",
         "",
-        f"- **They show** how the engine behaves on one development month with the "
-        f"pre-registered defaults. At {pb:.0%}, the engine's mean daily penalty avoided minus "
-        f"risk-only's is {eur_ci(*pa_r, signed=True)} ({ci_word(pa_r[1], pa_r[2])}): this is the "
-        "RH1 preview. The A4 preview (action by expected value vs the action of the most likely "
-        f"reason) gives {eur_ci(a4['net_saving_diff'], a4['net_saving_lo'], a4['net_saving_hi'], True)}"
-        f" per day in net saving for the variant ({ci_word(a4['net_saving_lo'], a4['net_saving_hi'])}"
-        f"), and the A5 preview (rank by NB instead of NB per hour) "
-        f"{eur_ci(a5['net_saving_diff'], a5['net_saving_lo'], a5['net_saving_hi'], True)} "
-        f"({ci_word(a5['net_saving_lo'], a5['net_saving_hi'])}).",
+        "- **They show** how the engine behaves on one development month with the "
+        "pre-registered defaults:",
+        *[("  " + x) for x in key_findings(f, summ, diffs, abl, max_escalation_share)],
         "- **They do not show** that any hypothesis holds: s2_tune has "
         f"{f['days']} settlement days, the parameters are untuned defaults, and the tests are "
         "previews. The verdicts come once, on test, in the final.",
