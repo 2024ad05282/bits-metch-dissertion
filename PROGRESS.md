@@ -179,7 +179,7 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 |---|---|---|---|---|
 | 0 | Stage 2 bootstrap and Stage 1 check | [x] | [x] | [x] |
 | 1 | Inputs, cost calculator, assumptions doc | [x] | [x] | [x] |
-| 2 | Pre-registration and evidence rules (07) | [ ] | [ ] | [ ] |
+| 2 | Pre-registration and evidence rules (07) | [x] | [x] | [x] |
 | 3 | Confidence, decision table, capacity, break-even: the engine | [ ] | [ ] | [ ] |
 | 4 | Baselines, day simulator, metrics | [ ] | [ ] | [ ] |
 | M5 | Preliminary results and the mid-term report | [ ] | [ ] | [ ] |
@@ -214,3 +214,18 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
   category value used by a rule exists; firing shares 0.4% (OTH_PERIOD_END_STRESS) to 25.6%
   (UNM_LATE_INSTRUCTION); volatility q0.90 = 19.18; high-value limit EUR 49,753,716.
   **Waiting at checkpoint 2** (pre-registration review); no label-based Stage 2 run yet.
+- 2026-12-19 · Checkpoint 2 approved by the student (D-057): UNM_NO_CONFIRM removed, A4 defined,
+  test details and keep criteria fixed. `docs/stage2_preregistration.md` committed and tagged
+  `stage2-prereg` (commit 9a83403). `load_labels` now reads only the requested period's rows
+  (D-058).
+- 2026-12-19 · Stage 2 Phase 2 done: `stage2-rules` (refuses to run before the tag; code pinned
+  at e18ac9b) validated the 12 pre-registered rules on train (2,043,690 trades, 57,150 fails):
+  support, fail rate fired vs not, cause precision with Wilson 95% CIs, base share, lift of the
+  lower bound, coverage, chi-square with Cramér's V (bootstrap CI) and Holm. **Kept 4:**
+  SSI_STATUS (precision 74.1% [73.4%, 74.7%], coverage 86.6%), SHORT_COVERAGE (53.3%
+  [52.6%, 54.0%], 69.8%), UNM_LATE_CONFIRM (68.4% [66.8%, 70.0%], 21.2%), UNM_LATE_ALLOCATION
+  (56.5% [54.5%, 58.4%], 12.5%). **Dropped 8**, all on the precision lower bound (every rule had
+  ≥ 300 fired fails); no rule for `other` was kept. 36.6% of train fails have no kept rule firing.
+  Stability on val_tune (report only): kept rules' precision moves by −2.5 to +4.5 points.
+  Report `reports/07_evidence_rules.md`; kept rules and the resolved threshold in
+  `outputs/stage2/rules_kept.json`. D-059.

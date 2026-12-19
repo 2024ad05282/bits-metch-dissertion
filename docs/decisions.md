@@ -1093,3 +1093,23 @@ spec asks for at the start (its section 2).
 - **Alternatives:** keep reading the whole val_cal label file and filter in memory.
 - **Reason:** the student's instruction at checkpoint 2: read no `s2_holdout` or test labels
   from now on.
+
+### D-059 · 2026-12-19 · Stage 2 Phase 2 · How the rule validation is computed
+- **Decision:**
+  - The chi-square test of rule firing × `fail_reason` uses the failed trades only (2 × 4 table,
+    no continuity correction, Stage 1's `chi2_cramers_v`); Cramér's V gets a bootstrap 95% CI
+    (B = `stage2.stats.bootstrap_B`, multinomial resampling of the table, seed 42). A rule that
+    never fires on fails gets no test and is left out of the Holm correction.
+  - The val_tune stability table reuses the rules as resolved on train (the volatility
+    threshold 19.1797 is not recomputed) and reports, never re-selects.
+  - The co-firing matrix is the share of the row rule's firings (all train trades) on which the
+    column rule also fires (asymmetric, so rules with very different supports stay readable);
+    a cause-level version for the kept set is added.
+  - "Fails with no kept rule firing" counts a fail as explained when any kept rule fires,
+    whatever its cause.
+  - `rules_kept.json` stores the kept rules with resolved thresholds, the keep criteria and the
+    pre-registration commit; the engine reads only this file.
+- **Alternatives:** Yates-corrected chi-square; a symmetric co-firing measure (Jaccard); the
+  phi coefficient instead of Cramér's V; a val_tune-resolved threshold.
+- **Reason:** the spec asks for Cramér's V and Holm but leaves these details open; the choices
+  reuse Stage 1's tested helpers and keep the engine's inputs fixed after train.
