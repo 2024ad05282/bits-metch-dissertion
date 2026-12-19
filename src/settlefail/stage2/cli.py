@@ -201,10 +201,64 @@ def stage2_prereg(
     log.info("Wrote %s", path)
 
 
-def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG) -> None:
-    """Phase 2: validate the evidence rules on train (after stage2-prereg) -> 07 report."""
-    _init(config)
-    _not_ready("Phase 2")
+DeviationOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--deviation",
+        help="Id of a logged deviation (docs/decisions.md) when a pre-registered file changed.",
+    ),
+]
+
+
+def _require_prereg(cfg: Config, deviation: str | None) -> dict:
+    from settlefail.stage2.runs import PreregError, require_prereg
+
+    try:
+        return require_prereg(cfg, deviation)
+    except PreregError as exc:
+        log.error("%s", exc)
+        raise typer.Exit(code=3) from exc
+
+
+def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG, deviation: DeviationOpt = None) -> None:
+    """Phase 2: validate the evidence rules on train (after stage2-prereg), check stability on
+    val_tune, save outputs/stage2/rules_kept.json and write reports/07_evidence_rules.md."""
+    cfg = _init(config)
+    from settlefail.stage2 import io, report, rule_validation
+    from settlefail.stage2.runs import stage2_run
+    from settlefail.utils.io import save_table
+
+    prereg = _require_prereg(cfg, deviation)
+    _preflight(cfg)
+    with stage2_run(cfg, "stage2-rules") as run:
+        res = rule_validation.run_validation(cfg, prereg)
+        saved = []
+        for key, name, index in (
+            ("train", "stage2_rules_train", False),
+            ("val_tune", "stage2_rules_val_tune", False),
+            ("cofire", "stage2_rules_cofire", True),
+            ("cause_cofire", "stage2_rules_cause_cofire", True),
+            ("coverage_train", "stage2_rules_coverage_train", False),
+            ("coverage_val_tune", "stage2_rules_coverage_val_tune", False),
+        ):
+            saved += save_table(res[key], name, cfg.tables_dir, index=index)
+        keep = res["record"]["keep_criteria"]
+        saved += report.rule_figures(cfg, res["train"], res["cofire"], keep)
+        path = report.build_evidence_report(cfg)
+        run.add_inputs(
+            io.features_file(cfg, "train"),
+            io.features_file(cfg, "val_tune"),
+            cfg.root / cfg["stage2"]["rules_file"],
+        )
+        run.add_outputs(rule_validation.kept_path(cfg), path, *saved)
+        run.log_metrics(
+            prereg_commit=prereg.get("tag"),
+            deviation=prereg.get("deviation"),
+            kept=[r["id"] for r in res["record"]["kept"]],
+            dropped=res["record"]["dropped"],
+            thresholds=res["record"]["thresholds"],
+        )
+    log.info("Wrote %s and %s", rule_validation.kept_path(cfg), path)
 
 
 def stage2_engine(config: ConfigOpt = DEFAULT_CONFIG, period: PeriodOpt = "s2_tune") -> None:
