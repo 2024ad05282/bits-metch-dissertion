@@ -1113,3 +1113,33 @@ spec asks for at the start (its section 2).
   phi coefficient instead of Cramér's V; a val_tune-resolved threshold.
 - **Reason:** the spec asks for Cramér's V and Holm but leaves these details open; the choices
   reuse Stage 1's tested helpers and keep the engine's inputs fixed after train.
+
+### D-060 · 2026-12-19 · Stage 2 Phase 3 · Engine details the spec leaves open
+- **Decision:**
+  - Ties: in NB, the first action in the order fix_ssi, arrange_borrow, chase_confirmation,
+    escalate; in the reason probabilities, the first reason in the config order; in the queue,
+    the lower trade id.
+  - SHAP support counts a top-3 feature only if its contribution is strictly positive.
+  - `needs_review` is set only on rule-6 decisions with low confidence (such a trade has
+    NB_escalate ≤ 0, otherwise rule 3 would have caught it).
+  - Tiers: 1 for ESC_HIGH_VALUE, 2 for every other acting decision, 0 for no_action (never
+    queued). A tier-1 trade is queued even when its NB_escalate ≤ 0, because rule 1 is a
+    mandatory review.
+  - The count check (k = ⌈b × n_day⌉) takes the first k items of the same queue.
+  - Exact check: tier 1 is filled first in the same way as the greedy fill, then `milp` solves
+    the 0/1 knapsack of the tier-2 items on the hours left (items with NB ≤ 0 excluded; none
+    exist in tier 2 by construction). This matches the setting of Proposition 3.
+  - Break-even notional: −c/s when the slope s > 0, clipped at 0 when the action pays at every
+    notional; infinite when s ≤ 0. Break-even P(fail): K/A, infinite when A = 0.
+  - Ablations: A1 also removes the rule points from the confidence score (rule support is
+    `none`); under A3 the tier-1 order by EP becomes an order by P(fail) × Σ q_r (losses are 1),
+    and the simulator still counts real money.
+  - The high-value limit is recomputed from train notional at every run (label-free;
+    EUR 49,753,716 in full mode, as in the pre-registration).
+  - The kept-rule helpers (`rule_to_dict`, `kept_path`, `load_kept`) moved from
+    `rule_validation.py` to `rules.py`, so the engine never imports label code; a firewall test
+    now checks imports too.
+- **Alternatives:** random tie-breaking; counting SHAP features with zero contribution;
+  excluding tier-1 trades with NB_escalate ≤ 0 from the queue; a joint milp over both tiers.
+- **Reason:** deterministic outputs (the spec asks that the same input always gives the same
+  output) and the closest reading of the spec's text.

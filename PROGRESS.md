@@ -180,7 +180,7 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
 | 0 | Stage 2 bootstrap and Stage 1 check | [x] | [x] | [x] |
 | 1 | Inputs, cost calculator, assumptions doc | [x] | [x] | [x] |
 | 2 | Pre-registration and evidence rules (07) | [x] | [x] | [x] |
-| 3 | Confidence, decision table, capacity, break-even: the engine | [ ] | [ ] | [ ] |
+| 3 | Confidence, decision table, capacity, break-even: the engine | [x] | [x] | [x] |
 | 4 | Baselines, day simulator, metrics | [ ] | [ ] | [ ] |
 | M5 | Preliminary results and the mid-term report | [ ] | [ ] | [ ] |
 
@@ -229,3 +229,14 @@ PRELIMINARY. `s2_holdout` (month 20) and test stay untouched until the final.
   Stability on val_tune (report only): kept rules' precision moves by −2.5 to +4.5 points.
   Report `reports/07_evidence_rules.md`; kept rules and the resolved threshold in
   `outputs/stage2/rules_kept.json`. D-059.
+- 2026-12-19 · Stage 2 Phase 3 done: confidence scorer (rule and SHAP support, margin points),
+  decision table with reason codes and `needs_review`, ablation variants A1-A6, capacity
+  prioritiser (tiers, greedy fill with skipping, count check, exact `scipy.optimize.milp`),
+  break-even notional and P(fail) per action (worked example: fix_ssi at EUR 595,238 and
+  3.57%), and `run_engine` (vectorised; 134,979 `s2_tune` trades in 2.3 s, no labels). Engine on
+  `s2_tune` (code pinned at f4b6e98): 129,408 no_action, 4,663 rule-6 actions, 908 escalations by
+  rules 1, 3, 4 and 5 (134 high-value, 760 low confidence, 6 unexplained risk, 8 cold start);
+  210 `needs_review`. Hours used ≤ capacity on every day and budget. Generated
+  `docs/stage2_decision_table.md` (with a Mermaid flowchart); drafted `docs/stage2_theory.md`
+  (Propositions 1-3 with proofs and tests). Proposition 2 tests pass. Label firewall extended:
+  label-free modules never import label code. D-060.
