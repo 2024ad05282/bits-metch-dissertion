@@ -4,7 +4,6 @@ SSI_STALE,ssi_problem,ssi_age_days > 365,,234390,0.1147
 SHORT_COVERAGE,shortfall,obligation_coverage_ratio < 1,,295932,0.1448
 SHORT_CHAIN,shortfall,chain_depth >= 2,,143997,0.0705
 UNM_LATE_CONFIRM,unmatched,hours_to_confirmation > 24,,27776,0.0136
-UNM_NO_CONFIRM,unmatched,hours_to_confirmation isnull,,41177,0.0201
 UNM_AMENDMENTS,unmatched,amendment_count >= 2,,69038,0.0338
 UNM_LATE_ALLOCATION,unmatched,allocation_delay_hrs > 8,,28102,0.0138
 UNM_LATE_INSTRUCTION,unmatched,"instruction_hour_bucket in [late, overnight]",,522861,0.2558
