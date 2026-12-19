@@ -296,3 +296,33 @@ def data_check(rules: list[Rule], train: pd.DataFrame, cfg: Config | dict) -> pd
     out = pd.DataFrame(rows)
     out.attrs["thresholds"] = thresholds
     return out
+
+
+# --------------------------------------------------------------------------------------
+# the kept rules (written by Phase 2's validation, read by the engine)
+# --------------------------------------------------------------------------------------
+def rule_to_dict(rule: Rule) -> dict:
+    """The YAML/JSON form of an evidence rule (``parse_rule`` reads it back)."""
+    return {
+        "id": rule.id,
+        "cause": rule.cause,
+        rule.mode: [{"col": c.col, "op": c.op, "value": c.value} for c in rule.clauses],
+        "rationale": rule.rationale,
+    }
+
+
+def kept_path(cfg: Config) -> Path:
+    from settlefail.stage2.io import out_dir
+
+    return out_dir(cfg) / "rules_kept.json"
+
+
+def load_kept(cfg: Config) -> tuple[list[Rule], dict]:
+    """The kept rules with their thresholds as resolved on train (what the engine uses)."""
+    from settlefail.utils.io import read_json
+
+    path = kept_path(cfg)
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: run `stage2-rules` first (Phase 2)")
+    rec = read_json(path)
+    return [parse_rule(r, cfg) for r in rec["kept"]], rec

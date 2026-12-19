@@ -19,7 +19,6 @@ thresholds, are saved to ``rules_kept.json``; the engine reads only that file.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -30,7 +29,7 @@ from settlefail.config import Config
 from settlefail.stage2 import io
 from settlefail.stage2 import rules as R
 from settlefail.stage2.config import s2
-from settlefail.utils.io import read_json, write_json
+from settlefail.utils.io import write_json
 
 log = logging.getLogger(__name__)
 
@@ -182,28 +181,6 @@ def coverage_table(
     return pd.DataFrame(rows)
 
 
-def rule_to_dict(rule: R.Rule) -> dict:
-    return {
-        "id": rule.id,
-        "cause": rule.cause,
-        rule.mode: [{"col": c.col, "op": c.op, "value": c.value} for c in rule.clauses],
-        "rationale": rule.rationale,
-    }
-
-
-def kept_path(cfg: Config) -> Path:
-    return io.out_dir(cfg) / "rules_kept.json"
-
-
-def load_kept(cfg: Config) -> tuple[list[R.Rule], dict]:
-    """The kept rules with their resolved thresholds (what the engine uses)."""
-    path = kept_path(cfg)
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found: run `stage2-rules` first (Phase 2)")
-    rec = read_json(path)
-    return [R.parse_rule(r, cfg) for r in rec["kept"]], rec
-
-
 def run_validation(cfg: Config, prereg: dict) -> dict:
     """Phase 2: validate on train, report stability on val_tune, save the kept rules."""
     reasons = list(cfg["targets"]["reason_classes"])
@@ -241,10 +218,10 @@ def run_validation(cfg: Config, prereg: dict) -> dict:
         "thresholds": thresholds,
         "train": {"rows": n_train, "fails": fails_train},
         "val_tune": {"rows": len(vt), "fails": int(lab_vt["failed"].sum())},
-        "kept": [rule_to_dict(r) for r in kept],
+        "kept": [R.rule_to_dict(r) for r in kept],
         "dropped": [r.id for r, k in zip(resolved, table_tr["kept"], strict=True) if not k],
     }
-    write_json(record, kept_path(cfg))
+    write_json(record, R.kept_path(cfg))
     log.info("Rules kept: %s; dropped: %s", [r.id for r in kept], record["dropped"])
     return {
         "record": record,

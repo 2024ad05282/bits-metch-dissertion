@@ -106,10 +106,10 @@ def test_coverage_table_and_unexplained_share(toy):
 
 def test_rule_dict_round_trip():
     from settlefail.config import load_config
-    from settlefail.stage2.rules import parse_rule
+    from settlefail.stage2.rules import parse_rule, rule_to_dict
 
     cfg = load_config("configs/dev.yaml")
     r = Rule("X", "any", (Clause("market_volatility_level", ">", 19.5), Clause("is_cross_border", "==", 1)),
              cause="other", rationale="toy")  # fmt: skip
-    back = parse_rule(V.rule_to_dict(r), cfg)
+    back = parse_rule(rule_to_dict(r), cfg)
     assert back == r

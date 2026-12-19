@@ -119,10 +119,11 @@ def _preflight(cfg: Config, verify_contract: bool = True) -> None:
 
 
 def _docs(cfg: Config, run) -> list:
-    from settlefail.stage2 import docs
+    from settlefail.stage2 import docs, io
 
     written = [docs.write_assumptions(cfg)]
-    run.add_inputs(cfg.root / "configs" / "stage2.yaml")
+    written.append(docs.write_decision_table(cfg, io.high_value_limit(cfg)))
+    run.add_inputs(cfg.root / "configs" / "stage2.yaml", io.features_file(cfg, "train"))
     run.add_outputs(*written)
     for p in written:
         log.info("Wrote %s", p)
@@ -130,8 +131,8 @@ def _docs(cfg: Config, run) -> list:
 
 
 def stage2_docs(config: ConfigOpt = DEFAULT_CONFIG) -> None:
-    """Generate docs/stage2_assumptions.md (and, from Phase 3, docs/stage2_decision_table.md)
-    from the config and the code (dev mode writes to outputs/dev/stage2/)."""
+    """Generate docs/stage2_assumptions.md and docs/stage2_decision_table.md from the config and
+    the code (dev mode writes to outputs/dev/stage2/)."""
     cfg = _init(config)
     from settlefail.stage2.runs import stage2_run
 
@@ -225,6 +226,7 @@ def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG, deviation: DeviationOpt = N
     val_tune, save outputs/stage2/rules_kept.json and write reports/07_evidence_rules.md."""
     cfg = _init(config)
     from settlefail.stage2 import io, report, rule_validation
+    from settlefail.stage2 import rules as R
     from settlefail.stage2.runs import stage2_run
     from settlefail.utils.io import save_table
 
@@ -250,7 +252,7 @@ def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG, deviation: DeviationOpt = N
             io.features_file(cfg, "val_tune"),
             cfg.root / cfg["stage2"]["rules_file"],
         )
-        run.add_outputs(rule_validation.kept_path(cfg), path, *saved)
+        run.add_outputs(R.kept_path(cfg), path, *saved)
         run.log_metrics(
             prereg_commit=prereg.get("tag"),
             deviation=prereg.get("deviation"),
@@ -258,14 +260,70 @@ def stage2_rules(config: ConfigOpt = DEFAULT_CONFIG, deviation: DeviationOpt = N
             dropped=res["record"]["dropped"],
             thresholds=res["record"]["thresholds"],
         )
-    log.info("Wrote %s and %s", rule_validation.kept_path(cfg), path)
+    log.info("Wrote %s and %s", R.kept_path(cfg), path)
 
 
-def stage2_engine(config: ConfigOpt = DEFAULT_CONFIG, period: PeriodOpt = "s2_tune") -> None:
-    """Phase 3: run components 1-5 on a period and write the decisions."""
+def stage2_engine(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    period: PeriodOpt = "s2_tune",
+    variant: Annotated[str, typer.Option("--variant", help="full or an ablation A1-A6.")] = "full",
+) -> None:
+    """Phase 3: run components 1-5 on a period (no labels) and write the decisions."""
     cfg = _init(config)
     _guard_period(cfg, period)
-    _not_ready("Phase 3")
+    import time
+
+    from settlefail.stage2 import io
+    from settlefail.stage2 import rules as R
+    from settlefail.stage2.decision import VARIANTS
+    from settlefail.stage2.engine import EngineContext, engine_dir, engine_summary, run_engine
+    from settlefail.stage2.runs import stage2_run
+    from settlefail.utils.io import ensure_dir, save_table
+
+    if variant not in VARIANTS:
+        log.error("Unknown variant %r (choose from %s)", variant, ", ".join(VARIANTS))
+        raise typer.Exit(code=2)
+    if not R.kept_path(cfg).exists():
+        log.error("%s is missing: run stage2-rules first (Phase 2).", R.kept_path(cfg))
+        raise typer.Exit(code=2)
+    _preflight(cfg)
+    with stage2_run(cfg, "stage2-engine") as run:
+        t0 = time.perf_counter()
+        df = io.load_period(cfg, period)
+        ctx = EngineContext.from_config(cfg)
+        dec, days = run_engine(df, ctx, variant)
+        elapsed = time.perf_counter() - t0
+        out = ensure_dir(engine_dir(cfg))
+        stem = f"{period}" if variant == "full" else f"{period}_{variant}"
+        dec_path = out / f"decisions_{stem}.parquet"
+        days_path = out / f"days_{stem}.csv"
+        dec.to_parquet(dec_path, index=False)
+        days.to_csv(days_path, index=False)
+        tables = save_table(engine_summary(dec), f"stage2_engine_summary_{stem}", cfg.tables_dir)
+        run.add_inputs(R.kept_path(cfg), io.features_file(cfg, "train"))
+        run.add_outputs(dec_path, days_path, *tables)
+        over = int((days["hours_used"] > days["capacity_h"] + 1e-6).sum())
+        run.log_metrics(
+            period=period,
+            variant=variant,
+            trades=len(dec),
+            days=int(days["day"].nunique()),
+            seconds=round(elapsed, 2),
+            high_value_limit=ctx.dec.hv_limit,
+            kept_rules=[r.id for r in ctx.kept],
+            decisions=dec["action"].value_counts().to_dict(),
+            reason_codes=dec["reason_code"].value_counts().to_dict(),
+            needs_review=int(dec["needs_review"].sum()),
+            days_over_capacity=over,
+        )
+    if over:
+        log.error("%d day-budget cells used more hours than the capacity: a bug.", over)
+        raise typer.Exit(code=1)
+    log.info(
+        "Engine on %s (%s): %d trades in %.1f s -> %s", period, variant, len(dec), elapsed, dec_path
+    )
+    for (code, action), n in dec.groupby(["reason_code", "action"]).size().items():
+        log.info("  %-22s %-20s %8d", code, action, n)
 
 
 def stage2_baselines(config: ConfigOpt = DEFAULT_CONFIG) -> None:

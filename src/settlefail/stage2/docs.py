@@ -424,3 +424,109 @@ def write_preregistration(cfg: Config, check, extra: dict, draft: bool) -> Path:
         "tagged `stage2-prereg` before any label-based Stage 2 run."
     )
     return write_text(prereg_path(cfg, draft), render_preregistration(cfg, check, extra, status))
+
+
+# --------------------------------------------------------------------------------------
+# decision table (Phase 3)
+# --------------------------------------------------------------------------------------
+DECISION_MERMAID = """```mermaid
+flowchart TD
+    T["Trade: P(fail), reason mix q, notional, kept rules, confidence"] --> R1{"1: notional ≥ high-value limit<br/>and P(fail) ≥ {hv_p}?"}
+    R1 -- yes --> E1["escalate, tier 1<br/>ESC_HIGH_VALUE"]
+    R1 -- no --> R2{"2: highest NB of the<br/>four actions ≤ 0?"}
+    R2 -- yes --> NA["no_action<br/>NA_NOT_WORTH"]
+    R2 -- no --> R3{"3: confidence low<br/>and NB_escalate > 0?"}
+    R3 -- yes --> E3["escalate<br/>ESC_LOW_CONFIDENCE"]
+    R3 -- no --> R4{"4: P(fail) ≥ {un_p}, no kept rule fires,<br/>NB_escalate > 0?"}
+    R4 -- yes --> E4["escalate<br/>ESC_UNEXPLAINED_RISK"]
+    R4 -- no --> R5{"5: cold start<br/>and NB_escalate > 0?"}
+    R5 -- yes --> E5["escalate<br/>ESC_COLD_START"]
+    R5 -- no --> A6["action with the highest NB<br/>ACT_BEST_VALUE<br/>needs_review if confidence is low"]
+```"""
+
+
+def decision_table_path(cfg: Config) -> Path:
+    if cfg.mode == "full":
+        return cfg.root / "docs" / "stage2_decision_table.md"
+    return cfg.outputs_dir / "stage2" / "stage2_decision_table.md"
+
+
+def render_decision_table(cfg: Config, hv_limit: float) -> str:
+    from settlefail.stage2.decision import DECISION_TABLE
+
+    s = s2(cfg)
+    e, c = s["escalation"], s["confidence"]
+    vals = {
+        "hv_limit": f"EUR {hv_limit:,.0f}, the q{e['high_value_notional_quantile']:g} of train "
+        "notional",
+        "high_value_min_p_fail": f"{e['high_value_min_p_fail']:g}",
+        "unexplained_min_p_fail": f"{e['unexplained_min_p_fail']:g}",
+        "cold_start_enabled": str(bool(e["cold_start_enabled"])).lower(),
+    }
+    table = pd.DataFrame(
+        [
+            {"#": n, "condition": cond.format(**vals), "decision": d, "reason code": code}
+            for n, cond, d, code in DECISION_TABLE
+        ]
+    )
+    pts = c["points"]
+    conf = pd.DataFrame(
+        [
+            {"part": "rule support agree / conflict / none",
+             "points": f"{pts['rule_agree']:+g} / {pts['rule_conflict']:+g} / 0"},
+            {"part": "SHAP support agree / conflict / none",
+             "points": f"{pts['shap_agree']:+g} / {pts['shap_conflict']:+g} / 0"},
+            {"part": f"margin q(r1) − q(r2) ≥ {c['margin_high']:g} / < {c['margin_low']:g}",
+             "points": "+1 / −1"},
+            {"part": "level", "points": f"high if score ≥ {c['high_min_score']}, medium if ≥ "
+             f"{c['medium_min_score']}, otherwise low"},
+        ]
+    )  # fmt: skip
+    cap = s["capacity"]
+    lines = [
+        "# Stage 2 decision table",
+        "",
+        f"*Generated from `src/settlefail/stage2/decision.py` and `{STAGE2_FILE}` by `python -m "
+        "settlefail.cli stage2-docs`; do not edit by hand. Config file hash (SHA-256, LF line "
+        f"endings): `{file_hash(cfg, STAGE2_FILE)[:16]}`.*",
+        "",
+        "NB is computed for the four acting actions (`docs/stage2_assumptions.md`), then the rules "
+        "are applied in order and **the first match wins**. Every decision stores its reason code.",
+        "",
+        df_to_markdown(table),
+        "- A low-confidence trade with NB_escalate ≤ 0 falls through to rule 6 and is marked "
+        "`needs_review = true` (the agent layer of the final routes it to human approval).",
+        "- Rule 1 also enforces the guardrail that a high-value trade is never closed as "
+        '`no_action` automatically. Rule 2 is the proposal\'s "No action". Rules 1 and 3–5 are '
+        "the explicit escalation logic. Rule 6 maximises net benefit.",
+        "- Ties in NB go to the first action in the order "
+        f"{', '.join(ACTING)}. Ties in the reason probabilities go to the first reason in the "
+        "config order.",
+        "",
+        DECISION_MERMAID.replace("{hv_p}", vals["high_value_min_p_fail"]).replace(
+            "{un_p}", vals["unexplained_min_p_fail"]
+        ),
+        "",
+        "## Confidence score (input of rule 3)",
+        "",
+        df_to_markdown(conf),
+        "## Capacity (after the decisions)",
+        "",
+        f"- Daily hours: H_day = budget × n_day × {cap['reference_hours_per_review']:g} h, for "
+        f"budgets {', '.join(f'{b:.0%}' for b in cap['budgets'])} (primary "
+        f"{cap['primary_budget']:.0%}).",
+        "- Tier 1 (ESC_HIGH_VALUE) is queued first, by EP; then every other acting decision by "
+        "V = NB / hours of its action (NB_escalate for rules 3–5). Greedy fill: take each item "
+        "that fits in the hours left, skip the rest and keep going. no_action trades are never "
+        "queued.",
+        "- Count check: every review counts as one trade, k = ⌈budget × n_day⌉.",
+        "",
+        "## Ablation variants (pre-registered)",
+        "",
+        df_to_markdown(pd.DataFrame(ABLATIONS, columns=["id", "variant", "change"])),
+    ]
+    return "\n".join(lines)
+
+
+def write_decision_table(cfg: Config, hv_limit: float) -> Path:
+    return write_text(decision_table_path(cfg), render_decision_table(cfg, hv_limit))

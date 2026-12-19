@@ -354,7 +354,7 @@ def render_evidence_report(cfg: Config, rec: dict, t: dict[str, pd.DataFrame]) -
 
 def build_evidence_report(cfg: Config) -> Path:
     """reports/07_evidence_rules.md from the saved Phase 2 artifacts."""
-    from settlefail.stage2.rule_validation import kept_path
+    from settlefail.stage2.rules import kept_path
 
     rec = read_json(kept_path(cfg))
     tables = {}

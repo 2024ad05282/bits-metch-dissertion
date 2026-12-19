@@ -50,3 +50,12 @@ def test_the_scan_catches_a_label_name():
     assert PATTERN.search('df["failed"]')
     assert PATTERN.search("x = row.fail_reason")
     assert not PATTERN.search("p_fail_final, fails prevented")
+
+
+@pytest.mark.parametrize("name", LABEL_FREE)
+def test_label_free_modules_never_import_label_code(name):
+    text = (STAGE2 / name).read_text(encoding="utf-8")
+    for mod in LABEL_MODULES:
+        stem = mod.removesuffix(".py")
+        assert not re.search(rf"\b(import|from)\b[^\n]*\b{stem}\b", text), f"{name} imports {stem}"
+    assert "load_labels" not in text
